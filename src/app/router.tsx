@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { useAuth } from "../features/auth";
+import { BrandMark, ListIcon, MicIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
 const LivePage = lazy(() => import("../features/live-session/LivePage"));
@@ -11,25 +12,37 @@ function Shell() {
   const { signOut } = useAuth();
   return (
     <>
-      <nav>
-        <Link to="/">Assistant</Link>
-        <Link to="/history">History</Link>
-        <button type="button" className="secondary sign-out" onClick={() => void signOut()}>
+      <header className="top-bar">
+        <span className="brand">
+          <BrandMark />
+          AR Assistant
+        </span>
+        <button type="button" className="button secondary small" onClick={() => void signOut()}>
           Sign out
         </button>
-      </nav>
-      <main>
+      </header>
+      <main className="screen">
         <Suspense fallback={<p className="status">Loading…</p>}>
           <Outlet />
         </Suspense>
       </main>
+      <nav className="tab-bar" aria-label="Main">
+        <Link to="/">
+          <MicIcon />
+          Assistant
+        </Link>
+        <Link to="/history">
+          <ListIcon />
+          History
+        </Link>
+      </nav>
     </>
   );
 }
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
-  errorComponent: ({ error }) => <p role="alert">Something went wrong: {error instanceof Error ? error.message : String(error)}</p>,
+  errorComponent: ({ error }) => <p className="message" role="alert">Something went wrong: {error instanceof Error ? error.message : String(error)}</p>,
 });
 
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LivePage });

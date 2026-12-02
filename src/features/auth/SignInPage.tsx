@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { BrandMark, KeyIcon } from "../../shared/ui/icons";
 import { authClient } from "./client";
 import { meQueryOptions } from "./queries";
 
@@ -30,25 +31,43 @@ export function SignInPage() {
 
   return (
     <main className="sign-in">
-      <h1>AR Assistant</h1>
-      <p>An AI assistant that listens and sees through your camera while you work.</p>
-      {supported ? (
-        <>
-          <button type="button" disabled={busy} onClick={() => signIn.mutate()}>
-            Sign in with a passkey
-          </button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => signUp.mutate()}>
-            Create an account
-          </button>
-          <small>
-            A passkey uses this device's fingerprint, face or PIN. There is no password, and creating an account asks
-            for no personal details.
-          </small>
-        </>
-      ) : (
-        <p role="alert">This browser does not support passkeys, which are needed to sign in.</p>
-      )}
-      {error && <p role="alert">{error.message}</p>}
+      <div className="intro">
+        <BrandMark size={56} />
+        <h1>AR Assistant</h1>
+        <p>An AI assistant that listens and sees through your camera while you work, so your hands stay on the job.</p>
+      </div>
+      <div className="actions">
+        {busy && (
+          <div className="message" role="status">
+            <span className="spinner" />
+            Waiting for your device. Confirm with your fingerprint, face or PIN.
+          </div>
+        )}
+        {!busy && error && (
+          <p className="message" role="alert">
+            {error.message}
+          </p>
+        )}
+        {supported ? (
+          <>
+            <button type="button" className="button" disabled={busy} onClick={() => signIn.mutate()}>
+              <KeyIcon />
+              Sign in with a passkey
+            </button>
+            <button type="button" className="button secondary" disabled={busy} onClick={() => signUp.mutate()}>
+              Create an account
+            </button>
+            <p className="note">
+              A passkey uses this device's fingerprint, face or PIN. There is no password, and creating an account asks
+              for no personal details.
+            </p>
+          </>
+        ) : (
+          <p className="message" role="alert">
+            This browser does not support passkeys, which are needed to sign in.
+          </p>
+        )}
+      </div>
     </main>
   );
 }

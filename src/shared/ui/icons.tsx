@@ -1,0 +1,67 @@
+// Decorative line icons. Each sits next to a text label, so they are hidden from screen readers.
+import type { ReactNode } from "react";
+
+function Icon({ size = 24, strokeWidth = 2, children }: { size?: number; strokeWidth?: number; children: ReactNode }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** The app's mark: a camera viewfinder around a single point of attention. */
+export function BrandMark({ size = 26 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 48 48"
+      fill="none"
+      stroke="var(--accent)"
+      strokeWidth={3.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M6 16V10a4 4 0 0 1 4-4h6" />
+      <path d="M32 6h6a4 4 0 0 1 4 4v6" />
+      <path d="M42 32v6a4 4 0 0 1-4 4h-6" />
+      <path d="M16 42h-6a4 4 0 0 1-4-4v-6" />
+      <circle cx="24" cy="24" r="6" />
+    </svg>
+  );
+}
+
+export const KeyIcon = () => (
+  <Icon size={22}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12l9-9" />
+    <path d="M16 7l3 3" />
+  </Icon>
+);
+
+export const MicIcon = () => (
+  <Icon>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0" />
+    <path d="M12 18v3" />
+  </Icon>
+);
+
+export const ListIcon = () => (
+  <Icon>
+    <path d="M4 6h16" />
+    <path d="M4 12h16" />
+    <path d="M4 18h10" />
+  </Icon>
+);
