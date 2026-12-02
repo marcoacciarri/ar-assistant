@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Working name. Renaming the Worker later is cheap; the D1 database name is not.
+  "name": "ar-assistant",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ar-assistant-db",
+      // Placeholder: local dev ignores it. The real database must be created with
+      // `wrangler d1 create ar-assistant-db --jurisdiction=eu` (the EU restriction
+      // can only be set at creation) and its id pasted here before the first deploy.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}

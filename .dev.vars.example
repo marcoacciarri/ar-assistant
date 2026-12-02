@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development only.
+# DEV_AUTH=1 signs every request in as a fixed local user, and only on localhost.
+# Never set this on a deployed Worker.
+DEV_AUTH=1
