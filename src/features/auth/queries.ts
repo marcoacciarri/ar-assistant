@@ -7,4 +7,9 @@ export const meQueryOptions = queryOptions({
   queryFn: () => api("/me", meSchema),
   staleTime: 5 * 60_000,
   retry: false,
+  // Re-check on returning to the app only while signed in. Signed out, a re-check
+  // would briefly replace the sign-in screen, and the passkey prompt itself takes
+  // focus away and back.
+  refetchOnWindowFocus: (query) => query.state.data !== undefined,
+  refetchOnReconnect: (query) => query.state.data !== undefined,
 });

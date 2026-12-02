@@ -1,17 +1,22 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { useAuth } from "../features/auth";
 
 // Each feature screen is its own lazily loaded chunk.
 const LivePage = lazy(() => import("../features/live-session/LivePage"));
 const HistoryPage = lazy(() => import("../features/sessions-history/HistoryPage"));
 
-const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  component: () => (
+function Shell() {
+  const { signOut } = useAuth();
+  return (
     <>
       <nav>
         <Link to="/">Assistant</Link>
         <Link to="/history">History</Link>
+        <button type="button" className="secondary sign-out" onClick={() => void signOut()}>
+          Sign out
+        </button>
       </nav>
       <main>
         <Suspense fallback={<p className="status">Loading…</p>}>
@@ -19,7 +24,11 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
         </Suspense>
       </main>
     </>
-  ),
+  );
+}
+
+const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Shell,
   errorComponent: ({ error }) => <p role="alert">Something went wrong: {error instanceof Error ? error.message : String(error)}</p>,
 });
 

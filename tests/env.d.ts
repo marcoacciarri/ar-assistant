@@ -5,6 +5,10 @@ declare global {
   namespace Cloudflare {
     interface Env {
       TEST_MIGRATIONS: D1Migration[];
+      BETTER_AUTH_SECRET?: string;
+      DEV_AUTH?: string;
+      ALLOW_SIGNUP?: string;
+      APP_ORIGIN?: string;
     }
   }
 }

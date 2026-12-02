@@ -41,3 +41,27 @@ li {
 small {
   color: #8b98a5;
 }
+button:disabled {
+  opacity: 0.6;
+}
+button.secondary {
+  background: transparent;
+  border: 1px solid #3a4652;
+  color: #e8edf2;
+}
+nav {
+  align-items: center;
+}
+nav .sign-out {
+  margin-left: auto;
+}
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 24rem;
+  margin: 10vh auto 0;
+}
+[role="alert"] {
+  color: #ff9a8f;
+}

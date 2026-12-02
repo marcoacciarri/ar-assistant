@@ -1,4 +1,16 @@
-# Copy to .dev.vars for local development only.
-# DEV_AUTH=1 signs every request in as a fixed local user, and only on localhost.
+# Copy to .dev.vars for local development only. Never commit .dev.vars.
+
+# Signs login cookies. Any long random text; make one with: openssl rand -base64 32
+# On a deployed Worker set it with: wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-with-a-long-random-value
+
+# 1 = anyone who can open the app may create an account. Leave unset once you have yours.
+ALLOW_SIGNUP=1
+
+# 1 = skip login and act as a fixed local user. Works on localhost only.
 # Never set this on a deployed Worker.
-DEV_AUTH=1
+DEV_AUTH=0
+
+# Only needed when the app is not on localhost (a deployed Worker, or a tunnel to
+# your phone): the exact address it is opened at. Passkeys are tied to this address.
+# APP_ORIGIN=https://app.example.com

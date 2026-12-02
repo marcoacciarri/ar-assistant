@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { createWorkSessionSchema, type Me } from "../contracts";
-import { requireIdentity, type AppEnv } from "./auth";
+import { createAuth } from "./auth";
+import { requireIdentity, type AppEnv } from "./auth/identity";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -11,7 +12,21 @@ app.use(async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 
+// A browser sends Origin on every cross-site write; refuse those outright.
+app.use(async (c, next) => {
+  const origin = c.req.header("Origin");
+  const isWrite = !["GET", "HEAD", "OPTIONS"].includes(c.req.method);
+  if (isWrite && origin && origin !== new URL(c.req.url).origin) return c.json({ error: "cross-site request" }, 403);
+  await next();
+});
+
 app.get("/health", (c) => c.json({ ok: true }));
+
+// Sign-up, sign-in and sign-out. Public by nature; the library checks each call itself.
+app.on(["GET", "POST"], ["/auth/*"], async (c) => {
+  const auth = createAuth(c.env, c.req.url);
+  return auth ? auth.handler(c.req.raw) : c.json({ error: "login is not configured" }, 503);
+});
 
 app.use(requireIdentity);
 

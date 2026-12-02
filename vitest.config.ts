@@ -9,7 +9,10 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+        // Tests state their own settings so a developer's .dev.vars cannot change the outcome.
+        miniflare: {
+          bindings: { TEST_MIGRATIONS: migrations, BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef", DEV_AUTH: "", ALLOW_SIGNUP: "", APP_ORIGIN: "" },
+        },
       }),
     ],
     test: { include: ["tests/**/*.test.ts"] },
