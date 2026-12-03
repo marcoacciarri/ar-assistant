@@ -35,13 +35,19 @@ test("create an account with a passkey, start a session, sign out and back in", 
 
   await page.goto("/");
   await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page.getByRole("heading", { name: "You're signed in." })).toBeVisible();
-  await expect(page.getByText("Owner")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What's the job?" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Start a work session" }).click();
-  await expect(page.getByText("Nothing here yet")).toBeVisible();
+  // Starting a job opens its session, which asks for consent before anything else.
   await page.getByLabel("What are you working on?").fill("Fix the tap");
-  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Fix the tap" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Before you start talking" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start talking" })).toHaveCount(0);
+  await page.getByRole("button", { name: "I agree" }).click();
+  await expect(page.getByRole("button", { name: "Start talking" })).toBeVisible();
+  await expect(page.getByText("AI assistant")).toBeVisible();
+
+  await page.getByRole("link", { name: "History" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Fix the tap" })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -49,12 +55,16 @@ test("create an account with a passkey, start a session, sign out and back in", 
   await expect(signIn).toBeVisible();
 
   await signIn.click();
-  await expect(page.getByRole("heading", { name: "You're signed in." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What's the job?" })).toBeVisible();
   await page.getByRole("link", { name: "History" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Fix the tap" })).toBeVisible();
 
-  // Recovery: add an email (confirmed by code), then sign in with a code instead of the passkey.
+  // The agreement can be withdrawn, after which the session asks again.
   await page.getByRole("link", { name: "Account" }).click();
+  await page.getByRole("button", { name: "Withdraw my agreement" }).click();
+  await expect(page.getByText("You have not agreed")).toBeVisible();
+
+  // Recovery: add an email (confirmed by code), then sign in with a code instead of the passkey.
   await page.getByLabel("Email address").fill("ada@example.com");
   await page.getByRole("button", { name: "Email me a code" }).click();
   await page.getByLabel("6-digit code").fill(await emailedCode());

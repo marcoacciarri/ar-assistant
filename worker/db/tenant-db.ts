@@ -1,4 +1,4 @@
-import type { WorkSession } from "../../contracts";
+import type { ConsentKind, TranscriptEntry, WorkSession } from "../../contracts";
 
 const DAY_MS = 86_400_000;
 
@@ -87,5 +87,66 @@ export class TenantDb {
         .bind(crypto.randomUUID(), this.tenantId, this.userId, row.id, now),
     ]);
     return toWorkSession(row);
+  }
+
+  /** The version of the wording this person currently agrees to, or null (never agreed, or withdrew). */
+  async consentVersion(kind: ConsentKind): Promise<number | null> {
+    const row = await this.db
+      .prepare(
+        "SELECT version FROM consents WHERE tenant_id = ? AND user_id = ? AND kind = ? AND withdrawn_at IS NULL ORDER BY granted_at DESC LIMIT 1",
+      )
+      .bind(this.tenantId, this.userId, kind)
+      .first<{ version: number }>();
+    return row?.version ?? null;
+  }
+
+  async grantConsent(kind: ConsentKind, version: number, now = Date.now()): Promise<void> {
+    await this.db.batch([
+      this.db
+        .prepare("INSERT INTO consents (id, tenant_id, user_id, kind, version, granted_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(crypto.randomUUID(), this.tenantId, this.userId, kind, version, now),
+      this.audit("consent.grant", `${kind}@${version}`, now),
+    ]);
+  }
+
+  async withdrawConsent(kind: ConsentKind, now = Date.now()): Promise<void> {
+    await this.db.batch([
+      this.db
+        .prepare(
+          "UPDATE consents SET withdrawn_at = ? WHERE tenant_id = ? AND user_id = ? AND kind = ? AND withdrawn_at IS NULL",
+        )
+        .bind(now, this.tenantId, this.userId, kind),
+      this.audit("consent.withdraw", kind, now),
+    ]);
+  }
+
+  /** Saves one spoken line. Does nothing if the work session is not this person's. */
+  async addTranscriptEntry(sessionId: string, role: TranscriptEntry["role"], text: string, now = Date.now()): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO transcript_entries (id, tenant_id, session_id, role, text, created_at)
+         SELECT ?, tenant_id, id, ?, ?, ? FROM work_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?`,
+      )
+      .bind(crypto.randomUUID(), role, text, now, sessionId, this.tenantId, this.userId)
+      .run();
+  }
+
+  async listTranscript(sessionId: string): Promise<TranscriptEntry[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT e.id, e.role, e.text, e.created_at FROM transcript_entries e
+         JOIN work_sessions s ON s.id = e.session_id
+         WHERE e.session_id = ? AND e.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ?
+         ORDER BY e.created_at`,
+      )
+      .bind(sessionId, this.tenantId, this.tenantId, this.userId)
+      .all<{ id: string; role: TranscriptEntry["role"]; text: string; created_at: number }>();
+    return results.map((r) => ({ id: r.id, role: r.role, text: r.text, createdAt: r.created_at }));
+  }
+
+  private audit(action: string, target: string, now: number) {
+    return this.db
+      .prepare("INSERT INTO audit_log (id, tenant_id, user_id, action, target, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), this.tenantId, this.userId, action, target, now);
   }
 }

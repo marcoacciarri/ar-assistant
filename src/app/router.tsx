@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { AccountPage, useAuth } from "../features/auth";
+import { ConsentSettings } from "../features/consent";
 import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
@@ -52,11 +53,29 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LivePage });
 const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: "/history", component: HistoryPage });
 
-const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: "/account", component: AccountPage });
+const SessionPage = lazy(() => import("../features/live-session").then((m) => ({ default: m.SessionPage })));
+const sessionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/session/$sessionId",
+  component: function SessionRoute() {
+    const { sessionId } = sessionRoute.useParams();
+    // A new key per session: nothing from one conversation can leak into the next.
+    return <SessionPage key={sessionId} sessionId={sessionId} />;
+  },
+});
+const accountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/account",
+  component: () => (
+    <AccountPage>
+      <ConsentSettings />
+    </AccountPage>
+  ),
+});
 
 export const createAppRouter = (queryClient: QueryClient) =>
   createRouter({
-    routeTree: rootRoute.addChildren([liveRoute, historyRoute, accountRoute]),
+    routeTree: rootRoute.addChildren([liveRoute, historyRoute, sessionRoute, accountRoute]),
     context: { queryClient },
     defaultPreload: "intent",
   });

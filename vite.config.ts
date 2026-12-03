@@ -7,7 +7,13 @@ import { defineConfig } from "vite";
  * Settings that belong to one Cloudflare account, written by `npm run cf:setup`
  * and never committed. Absent on a fresh clone, where only local development runs.
  */
-type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean; email_from?: string };
+type DeployLocal = {
+  database_id?: string;
+  app_origin?: string;
+  allow_signup?: boolean;
+  email_from?: string;
+  data_jurisdiction?: string;
+};
 const DEPLOY_LOCAL = "deploy.local.json";
 const deployLocal: DeployLocal = existsSync(DEPLOY_LOCAL) ? JSON.parse(readFileSync(DEPLOY_LOCAL, "utf8")) : {};
 
@@ -17,6 +23,10 @@ export default defineConfig(({ command }) => ({
     cloudflare({
       // Browser tests (E2E=1) get their own throwaway local database; see e2e/prepare.ts.
       ...(process.env.E2E ? { persistState: { path: ".wrangler/e2e-state" } } : {}),
+      // The AI (voice) runs on Cloudflare even in development, which needs a Cloudflare
+      // login. LOCAL_ONLY=1 (`npm run dev:offline`, and the browser tests) skips that:
+      // everything works except the assistant's answers.
+      ...(process.env.LOCAL_ONLY || process.env.E2E ? { remoteBindings: false } : {}),
       // Only a production build gets the account's values; `vite dev` stays purely local.
       config: (config) => {
         if (command !== "build") return;
@@ -27,6 +37,7 @@ export default defineConfig(({ command }) => ({
           ...(deployLocal.app_origin ? { APP_ORIGIN: deployLocal.app_origin } : {}),
           ...(deployLocal.allow_signup ? { ALLOW_SIGNUP: "1" } : {}),
           ...(deployLocal.email_from ? { EMAIL_FROM: deployLocal.email_from } : {}),
+          ...(deployLocal.data_jurisdiction ? { DATA_JURISDICTION: deployLocal.data_jurisdiction } : {}),
         };
       },
     }),

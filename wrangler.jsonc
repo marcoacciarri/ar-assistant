@@ -7,7 +7,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/agents/*"]
   },
   "d1_databases": [
     {
@@ -22,6 +22,11 @@
   // Nothing account-specific is kept in this file. `npm run cf:setup` puts the
   // database id and the app's address in deploy.local.json and stores the cookie
   // signing secret with Cloudflare; vite.config.ts merges them in at build time.
+  // Speech to text, text to speech and the model all run through this binding.
+  "ai": { "binding": "AI" },
+  // One SessionAgent per work session holds the live voice conversation.
+  "durable_objects": { "bindings": [{ "name": "SessionAgent", "class_name": "SessionAgent" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SessionAgent"] }],
   // Sends the sign-in codes for the email fallback. It only works once a domain is
   // enabled for sending in your account (`wrangler email sending enable <domain>`)
   // and `npm run cf:setup -- --email-from=login@<domain>` has been run. Until then

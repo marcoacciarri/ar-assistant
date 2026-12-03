@@ -1,17 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { KeyIcon } from "../../shared/ui/icons";
+import { useState, type ReactNode } from "react";
+import { useInstallPrompt } from "../../shared/hooks/useInstallPrompt";
+import { DownloadIcon, KeyIcon } from "../../shared/ui/icons";
 import { useAuth } from "./AuthProvider";
 import { authClient, orThrow } from "./client";
 import { EmailCodeForm } from "./EmailCodeForm";
 import { appConfigQueryOptions, meQueryOptions } from "./queries";
 
 /** Passkeys and the recovery email: the two ways back into the account. */
-export default function AccountPage() {
+type Props = {
+  /** Extra sections owned by other features (consent), slotted in by the router. */
+  children?: ReactNode;
+};
+
+export default function AccountPage({ children }: Props) {
   const { recoveryEmail } = useAuth();
   const queryClient = useQueryClient();
   const config = useQuery(appConfigQueryOptions).data;
   const [editingEmail, setEditingEmail] = useState(false);
+
+  const { state: installState, install } = useInstallPrompt();
 
   const addPasskey = useMutation({
     mutationFn: () => orThrow(authClient.passkey.addPasskey(), "Could not create the passkey."),
@@ -20,6 +28,23 @@ export default function AccountPage() {
   return (
     <>
       <h1>Account</h1>
+
+      {installState !== "installed" && installState !== "unavailable" && (
+        <section className="panel section">
+          <h2>Put it on your home screen</h2>
+          <p className="lead">It then opens like any other app, full screen, with one tap.</p>
+          {installState === "prompt" ? (
+            <button type="button" className="button secondary" onClick={() => void install()}>
+              <DownloadIcon />
+              Install the app
+            </button>
+          ) : (
+            <p className="note">On iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen".</p>
+          )}
+        </section>
+      )}
+
+      {children}
 
       <section className="panel section">
         <h2>Passkeys</h2>

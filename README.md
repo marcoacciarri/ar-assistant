@@ -8,13 +8,13 @@ AR glasses later, running entirely on Cloudflare.
 
 ## Status
 
-Early. Phase 1 (the skeleton) is done; the assistant itself is not built yet.
+Early. You can talk to the assistant and it answers out loud; it cannot see yet.
 
 | Phase | What | State |
 |---|---|---|
 | 1 | Accounts with passkeys and email recovery, private workspaces, work-session history, tests, CI | Done |
-| 2 | Live voice, install to home screen, keep screen awake | Next |
-| 3 | Camera: the assistant sees what you see | Planned |
+| 2 | Live voice, consent, install to home screen, keep screen awake | Done |
+| 3 | Camera: the assistant sees what you see | Next |
 | 4 | Hands-free polish, step-by-step mode | Planned |
 | 5 | Consent, data export and deletion, retention jobs | Planned |
 | 6 | Offline mode with an on-device model | Planned |
@@ -29,6 +29,11 @@ Early. Phase 1 (the skeleton) is done; the assistant itself is not built yet.
 - **Login**: passkeys (Better Auth). No passwords. Creating an account asks for
   no personal details. Optional fallback for a lost passkey: a recovery email you
   add and confirm yourself, which can then receive a one-time sign-in code.
+- **Voice**: one Durable Object per work session (Cloudflare Agents SDK) turns
+  speech into text, asks the model and speaks the answer. Speech and the model run
+  on Workers AI through AI Gateway, so the app holds no AI vendor key.
+- **Consent first**: the microphone is never used, and no connection is opened,
+  until the person has agreed; the agreement is recorded and can be withdrawn.
 - **Privacy by default**: text transcripts are kept 30 days; audio and images
   are never stored.
 
@@ -43,6 +48,11 @@ npm run types
 npm run db:migrate:local
 npm run dev
 ```
+
+The assistant's voice and answers run on Cloudflare even in development, so
+`npm run dev` needs `npx wrangler login` first (Workers AI has a free daily
+allowance). To try everything else without a Cloudflare account, use
+`npm run dev:offline`.
 
 Open the address Vite prints (use `localhost`, not `127.0.0.1`: passkeys need a
 name) and choose "Create an account".
@@ -92,6 +102,10 @@ Good to know:
 - Your own domain: `npm run cf:setup -- --origin=https://app.example.com`, and add
   the domain to the Worker in the Cloudflare dashboard. Passkeys are tied to the
   address, so choose it before creating accounts: moving later breaks existing passkeys.
+- Which AI answers: by default the app asks for Claude through Cloudflare's AI
+  Gateway, which needs Unified Billing credits on your account (AI Gateway in the
+  dashboard). Without credits it falls back automatically to an open model on
+  Workers AI, and the session screen shows which model gave the last answer.
 - Sign-in by emailed code (the lost-passkey fallback) is off until you give it a
   sender. You need a domain on Cloudflare DNS in the same account:
   ```bash

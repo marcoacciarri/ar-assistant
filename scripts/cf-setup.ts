@@ -17,7 +17,14 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const DB_NAME = "ar-assistant-db";
 const FILE = "deploy.local.json";
-type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean; email_from?: string };
+type DeployLocal = {
+  database_id?: string;
+  app_origin?: string;
+  allow_signup?: boolean;
+  email_from?: string;
+  /** "eu": live conversations (Durable Objects) are kept in the EU, like the database. */
+  data_jurisdiction?: string;
+};
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -63,6 +70,7 @@ if (!settings.database_id) {
     // The EU restriction can only be chosen when the database is created.
     const out = wrangler("d1", "create", DB_NAME, ...(flag("no-eu") ? [] : ["--jurisdiction=eu"]));
     settings.database_id = out.match(/"database_id":\s*"([0-9a-f-]{36})"/)?.[1];
+    if (!flag("no-eu")) settings.data_jurisdiction = "eu";
     if (!settings.database_id) throw new Error("Could not read the new database's id from wrangler's output.");
   }
   save();
@@ -76,12 +84,14 @@ if (flag("open-signup")) settings.allow_signup = true;
 settings.allow_signup ??= true;
 save();
 
-step("Building and deploying");
-const deployed = buildAndDeploy();
-
 step("Creating or updating the database tables");
-// After a build, wrangler reads the generated config, which carries the database id.
+// Tables first, so new code never runs against an old database. After a build,
+// wrangler reads the generated config, which carries the database id.
+run("npm", ["run", "build"]);
 wrangler("d1", "migrations", "apply", "DB", "--remote");
+
+step("Deploying");
+const deployed = wrangler("deploy");
 
 if (!wrangler("secret", "list").includes("BETTER_AUTH_SECRET")) {
   step("Storing a new secret that signs login cookies");

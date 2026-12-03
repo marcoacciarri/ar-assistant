@@ -1,10 +1,20 @@
+import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { createWorkSessionSchema, type AppConfig, type Me } from "../contracts";
+import {
+  consentKindSchema,
+  createWorkSessionSchema,
+  VOICE_AI_CONSENT_VERSION,
+  type AppConfig,
+  type ConsentState,
+  type Me,
+} from "../contracts";
 import { createAuth, emailLoginEnabled } from "./auth";
 import { requireIdentity, type AppEnv } from "./auth/identity";
+import { SessionAgent, sessionAgentName } from "./voice/session-agent";
 
-const app = new Hono<AppEnv>().basePath("/api");
+const api = new Hono<AppEnv>();
+const app = api;
 
 app.use(secureHeaders());
 app.use(async (c, next) => {
@@ -58,6 +68,56 @@ app.get("/work-sessions/:id", async (c) => {
   return session ? c.json(session) : c.json({ error: "not found" }, 404);
 });
 
-app.notFound((c) => c.json({ error: "not found" }, 404));
+app.get("/work-sessions/:id/transcript", async (c) => c.json(await c.get("tenantDb").listTranscript(c.req.param("id"))));
 
-export default app;
+const consentState = async (c: { get: (key: "tenantDb") => AppEnv["Variables"]["tenantDb"] }): Promise<ConsentState> => ({
+  voiceAi: (await c.get("tenantDb").consentVersion("voice-ai")) === VOICE_AI_CONSENT_VERSION,
+});
+
+app.get("/consent", async (c) => c.json(await consentState(c)));
+
+app.put("/consent/:kind", async (c) => {
+  const kind = consentKindSchema.safeParse(c.req.param("kind"));
+  if (!kind.success) return c.json({ error: "unknown consent" }, 404);
+  await c.get("tenantDb").grantConsent(kind.data, VOICE_AI_CONSENT_VERSION);
+  return c.json(await consentState(c));
+});
+
+app.delete("/consent/:kind", async (c) => {
+  const kind = consentKindSchema.safeParse(c.req.param("kind"));
+  if (!kind.success) return c.json({ error: "unknown consent" }, 404);
+  await c.get("tenantDb").withdrawConsent(kind.data);
+  return c.json(await consentState(c));
+});
+
+/**
+ * The live voice connection (a WebSocket) for one work session. The browser names
+ * only the work session; who it belongs to comes from the login, and the Durable
+ * Object is addressed by tenant + user + session, so nobody can reach another's.
+ */
+const voice = new Hono<AppEnv>();
+// Browsers always send Origin when opening a WebSocket: refuse any other site's page.
+voice.use(async (c, next) => {
+  const origin = c.req.header("Origin");
+  if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "cross-site request" }, 403);
+  await next();
+});
+voice.use(requireIdentity);
+voice.on("ALL", ["/session-agent/:sessionId", "/session-agent/:sessionId/*"], async (c) => {
+  const { tenantId, userId } = c.get("identity");
+  const db = c.get("tenantDb");
+  const sessionId = c.req.param("sessionId");
+  if (!(await db.getWorkSession(sessionId))) return c.json({ error: "not found" }, 404);
+  if ((await db.consentVersion("voice-ai")) !== VOICE_AI_CONSENT_VERSION) return c.json({ error: "consent required" }, 403);
+  const jurisdiction = c.env.DATA_JURISDICTION === "eu" ? { jurisdiction: "eu" as const } : {};
+  const agent = await getAgentByName(c.env.SessionAgent, sessionAgentName({ tenantId, userId, sessionId }), jurisdiction);
+  return agent.fetch(c.req.raw);
+});
+
+const root = new Hono<AppEnv>();
+root.route("/api", api);
+root.route("/agents", voice);
+root.notFound((c) => c.json({ error: "not found" }, 404));
+
+export { SessionAgent };
+export default root;

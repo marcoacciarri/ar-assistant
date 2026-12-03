@@ -13,6 +13,10 @@ export type AuthVars = {
   /** Sender of sign-in codes, on a domain enabled for sending, e.g. login@example.com. Unset: passkeys only. */
   EMAIL_FROM?: string;
   DEV_AUTH?: string;
+  /** "eu" keeps live conversations (Durable Objects) in the EU, like the database. */
+  DATA_JURISDICTION?: string;
+  /** Optional: force one model id for every tenant, e.g. while testing. */
+  VOICE_MODEL?: string;
 };
 
 /** Accounts start with a made-up address under this never-deliverable domain. */

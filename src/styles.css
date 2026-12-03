@@ -253,10 +253,12 @@ p {
   font-weight: 500;
   text-align: right;
 }
-.sessions li {
+.sessions li a {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  color: inherit;
+  text-decoration: none;
 }
 .sessions li strong {
   font-size: 1.125rem;
@@ -384,4 +386,121 @@ h2 {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* Live session */
+.session-title {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+.plain-list strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.call-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.call-status[data-status="listening"] [role="status"] {
+  color: var(--accent);
+}
+.ai-badge,
+.mic-live {
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.mic-live {
+  margin-left: auto;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.transcript {
+  flex: 1 1 8rem;
+  min-height: 8rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.125rem;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.line {
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.line .who {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.line.assistant .who {
+  color: var(--accent);
+}
+.line.interim {
+  color: var(--text-muted);
+}
+.call-controls {
+  display: flex;
+  gap: 0.75rem;
+}
+.call-controls .button {
+  flex: 1 1 0;
+}
+.button.big {
+  min-height: 76px;
+  font-size: 1.25rem;
+}
+.button.danger {
+  background: #ff8a7a;
+  color: #2a0f0a;
+}
+.type-instead {
+  display: flex;
+  gap: 0.625rem;
+}
+.type-instead input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 1rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.type-instead .button {
+  min-height: 52px;
+  font-size: 1rem;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

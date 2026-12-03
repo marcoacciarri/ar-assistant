@@ -39,3 +39,28 @@ export const createWorkSessionSchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
 export type CreateWorkSession = z.infer<typeof createWorkSessionSchema>;
+
+/** Kinds of processing a person has to agree to before it happens. */
+export const consentKindSchema = z.enum(["voice-ai"]);
+export type ConsentKind = z.infer<typeof consentKindSchema>;
+
+/**
+ * Bump when the consent wording in the app changes in substance: everyone is then
+ * asked again. The wording itself lives in src/features/consent.
+ */
+export const VOICE_AI_CONSENT_VERSION = 1;
+
+export const consentStateSchema = z.object({
+  /** True when the person has agreed to the current wording and not withdrawn. */
+  voiceAi: z.boolean(),
+});
+export type ConsentState = z.infer<typeof consentStateSchema>;
+
+export const transcriptEntrySchema = z.object({
+  id: z.string(),
+  role: z.enum(["user", "assistant"]),
+  text: z.string(),
+  createdAt: z.number().int(),
+});
+export type TranscriptEntry = z.infer<typeof transcriptEntrySchema>;
+export const transcriptSchema = z.array(transcriptEntrySchema);

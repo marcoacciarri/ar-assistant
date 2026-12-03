@@ -16,7 +16,7 @@ export default defineConfig({
   // PW_CHANNEL=chrome uses the Chrome already installed instead of Playwright's own download.
   projects: [{ name: "phone", use: { ...devices["Pixel 7"], channel: process.env.PW_CHANNEL } }],
   webServer: {
-    command: `node --no-warnings e2e/prepare.ts && npx vite --port ${PORT} --strictPort 2>&1 | tee .wrangler/e2e-server.log`,
+    command: `node --no-warnings e2e/prepare.ts && npx vite --port ${PORT} --strictPort --bypass-lock 2>&1 | tee .wrangler/e2e-server.log`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,

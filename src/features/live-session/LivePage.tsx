@@ -1,33 +1,25 @@
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useAuth } from "../auth";
+import { NewSessionForm } from "../sessions-history";
 
 const capitalise = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-/** Home screen. The hands-free voice + camera view replaces this in Phase 2 and 3 of the plan. */
+/** Home: say what the job is and start talking. */
 export default function LivePage() {
-  const { tenant, role } = useAuth();
+  const { tenant } = useAuth();
+  const navigate = useNavigate();
   return (
     <>
-      <h1>You're signed in.</h1>
-      <p className="lead">
-        This is your private workspace. Voice and camera arrive in the next phase; for now you can start and keep track
-        of work sessions.
-      </p>
-      <dl className="panel facts">
-        <div>
-          <dt>Workspace</dt>
-          <dd>{tenant.name}</dd>
-        </div>
-        <div>
-          <dt>Your role</dt>
-          <dd>{capitalise(role)}</dd>
-        </div>
+      <h1>What's the job?</h1>
+      <p className="lead">Name it, then talk it through hands-free. The assistant listens and answers out loud.</p>
+      <NewSessionForm onCreated={(session) => void navigate({ to: "/session/$sessionId", params: { sessionId: session.id } })} />
+      <dl className="panel facts push-down">
         <div>
           <dt>AI model</dt>
           <dd>{capitalise(tenant.modelProvider)}</dd>
         </div>
         <div>
-          <dt>Transcripts kept</dt>
+          <dt>Conversation text kept</dt>
           <dd>{tenant.retentionDays} days</dd>
         </div>
         <div>
@@ -35,9 +27,6 @@ export default function LivePage() {
           <dd>Never stored</dd>
         </div>
       </dl>
-      <Link to="/history" className="button push-down">
-        Start a work session
-      </Link>
     </>
   );
 }

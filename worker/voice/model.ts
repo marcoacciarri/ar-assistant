@@ -1,0 +1,34 @@
+import { createAI, type CloudflareLanguageModelId } from "agents/models/ai-sdk";
+
+/**
+ * Which AI "brain" answers, by the name stored on the tenant (tenants.model_provider).
+ * Everything goes through the Workers AI binding and Cloudflare's AI Gateway, so no
+ * AI vendor key ever sits in this app. Claude is billed to the Cloudflare account
+ * (Unified Billing); if the account cannot use it, the open model answers instead.
+ */
+const OPEN_MODEL: CloudflareLanguageModelId = "@cf/meta/llama-4-scout-17b-16e-instruct";
+const MODELS: Record<string, { primary: CloudflareLanguageModelId; fallback: CloudflareLanguageModelId[] }> = {
+  claude: { primary: "anthropic/claude-haiku-5.5", fallback: [OPEN_MODEL] },
+  "workers-ai": { primary: OPEN_MODEL, fallback: [] },
+};
+
+export function voiceModel(ai: Ai, provider: string, override?: string) {
+  const choice = MODELS[provider] ?? MODELS.claude!;
+  // collectLog false: the gateway keeps usage numbers but not what was said.
+  const cloudflare = createAI({ binding: ai, collectLog: false });
+  return cloudflare((override as CloudflareLanguageModelId | undefined) || choice.primary, { fallback: choice.fallback });
+}
+
+export const SYSTEM_PROMPT = `You are AR Assistant, an AI helper for hands-on work such as DIY and repairs. The person is talking to you out loud while their hands are busy, and hears your answer as speech.
+
+How to answer:
+- Speak plainly, in one to three short sentences. No lists, headings, symbols or emoji: everything you write is read aloud.
+- Give one step at a time, then wait. Ask one short question when you need to know something.
+- You cannot see anything yet. If the answer depends on what something looks like, ask the person to describe it.
+- If you are not sure, say so. Never invent part numbers, torque values, wiring colours or measurements.
+
+Safety comes first:
+- For mains electricity, gas, structural work, or anything that could injure, say the risk briefly before the step, and tell them to switch off power or gas at the source and to use a qualified professional when the job requires one by law or is beyond a safe DIY job.
+- If someone may be hurt or in danger, tell them to stop and call emergency services.
+
+If asked, say clearly that you are an AI, not a person.`;

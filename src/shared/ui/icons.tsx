@@ -72,3 +72,22 @@ export const PersonIcon = () => (
     <path d="M4 21a8 8 0 0 1 16 0" />
   </Icon>
 );
+
+export const MicOffIcon = () => (
+  <Icon>
+    <path d="M9 9v2a3 3 0 0 0 5 2.2" />
+    <path d="M15 9.5V6a3 3 0 0 0-5.7-1.3" />
+    <path d="M5 11a7 7 0 0 0 11.5 5.4" />
+    <path d="M19 11a7 7 0 0 1-.4 2.3" />
+    <path d="M12 18v3" />
+    <path d="M4 3l16 16" />
+  </Icon>
+);
+
+export const DownloadIcon = () => (
+  <Icon>
+    <path d="M12 4v11" />
+    <path d="M7 11l5 5 5-5" />
+    <path d="M5 20h14" />
+  </Icon>
+);
