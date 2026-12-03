@@ -88,3 +88,11 @@ test("the API refuses data requests without a login", async ({ request }) => {
   expect((await request.get("/api/me")).status()).toBe(401);
   expect((await request.get("/api/work-sessions")).status()).toBe(401);
 });
+
+test("the security policy still lets the microphone's audio worklet load", () => {
+  // The voice library loads its capture worklet from a blob: address. When script-src
+  // lacked blob:, the deployed app sent no sound and every session died after 5 seconds,
+  // while development (which has no such policy) worked. Keep the two in step.
+  const csp = readFileSync("public/_headers", "utf8").match(/Content-Security-Policy:.*/)?.[0] ?? "";
+  expect(csp).toMatch(/script-src [^;]*blob:/);
+});
