@@ -16,13 +16,20 @@ export function voiceModel(ai: Ai, provider: string, override?: string) {
   const choice = MODELS[provider] ?? MODELS.claude!;
   // collectLog false: the gateway keeps usage numbers but not what was said.
   const cloudflare = createAI({ binding: ai, collectLog: false });
-  return cloudflare((override as CloudflareLanguageModelId | undefined) || choice.primary, { fallback: choice.fallback });
+  // A deployment can pin one model for everyone (VOICE_MODEL). Use that when Claude is
+  // not available on the account: asking Claude first and waiting for the refusal adds
+  // about two seconds to every answer.
+  if (override) {
+    const pinned = override as CloudflareLanguageModelId;
+    return cloudflare(pinned, { fallback: pinned === OPEN_MODEL ? [] : [OPEN_MODEL] });
+  }
+  return cloudflare(choice.primary, { fallback: choice.fallback });
 }
 
 export const SYSTEM_PROMPT = `You are AR Assistant, an AI helper for hands-on work such as DIY and repairs. The person is talking to you out loud while their hands are busy, and hears your answer as speech.
 
 How to answer:
-- Speak plainly, in one to three short sentences. No lists, headings, symbols or emoji: everything you write is read aloud.
+- Speak plainly, in one to three short sentences of at most twelve words each. Put the most useful thing first. No lists, headings, symbols or emoji: everything you write is read aloud, and speech starts only when your first sentence ends.
 - Give one step at a time, then wait. Ask one short question when you need to know something.
 - You cannot see anything yet. If the answer depends on what something looks like, ask the person to describe it.
 - If you are not sure, say so. Never invent part numbers, torque values, wiring colours or measurements.

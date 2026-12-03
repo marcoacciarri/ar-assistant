@@ -106,6 +106,9 @@ Good to know:
   Gateway, which needs Unified Billing credits on your account (AI Gateway in the
   dashboard). Without credits it falls back automatically to an open model on
   Workers AI, and the session screen shows which model gave the last answer.
+  That first, refused attempt costs about two seconds per answer, so without
+  credits pin the open model:
+  `npm run cf:setup -- --voice-model=@cf/meta/llama-4-scout-17b-16e-instruct`
 - Sign-in by emailed code (the lost-passkey fallback) is off until you give it a
   sender. You need a domain on Cloudflare DNS in the same account:
   ```bash

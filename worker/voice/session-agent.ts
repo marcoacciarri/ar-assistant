@@ -51,11 +51,18 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     return true;
   }
 
+  /** Logged so that "the assistant keeps cutting itself off" shows up in the logs. */
+  onInterrupt(_connection: Connection) {
+    console.log(JSON.stringify({ event: "voice.interrupt" }));
+  }
+
   async expire() {
     await this.destroy();
   }
 
   async onTurn(transcript: string, context: VoiceTurnContext) {
+    const startedAt = Date.now();
+    let firstTextAt = 0;
     const db = this.tenantDb;
     const settings = await db.settings();
     this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "user", transcript));
@@ -70,10 +77,16 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
       maxOutputTokens: 300,
       abortSignal: context.signal,
       onError: ({ error }) => console.error(JSON.stringify({ event: "voice.model_error", message: String(error) })),
+      onChunk: ({ chunk }) => {
+        if (!firstTextAt && chunk.type === "text-delta") firstTextAt = Date.now();
+      },
       onFinish: ({ text, providerMetadata }) => {
         // Which model really answered (the fallback may have stepped in). Never the words.
         const model = String(providerMetadata?.cloudflare?.model ?? "unknown");
-        console.log(JSON.stringify({ event: "voice.turn", model }));
+        // Timings, never content: how long until the model's first word, and in total.
+        console.log(
+          JSON.stringify({ event: "voice.turn", model, firstTextMs: firstTextAt - startedAt, totalMs: Date.now() - startedAt }),
+        );
         // Tell the person's screen too, so it never claims one model while another answers.
         context.connection.send(JSON.stringify({ type: "answered_by", model }));
         if (text.trim()) this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "assistant", text));

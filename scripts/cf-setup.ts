@@ -6,6 +6,9 @@
 //   npm run cf:setup -- --origin=https://app.example.com   use your own domain
 //   npm run cf:setup -- --close-signup    stop accepting new accounts
 //   npm run cf:setup -- --open-signup     accept new accounts again
+//   npm run cf:setup -- --voice-model=@cf/meta/llama-4-scout-17b-16e-instruct
+//       answer with this model for everyone. Use it when the account has no AI Gateway
+//       credits for Claude; --voice-model=tenant goes back to each tenant's setting.
 //   npm run cf:setup -- --email-from=login@example.com
 //       turn on sign-in by emailed code for lost passkeys. The domain must first be
 //       enabled for sending in your account: npx wrangler email sending enable example.com
@@ -24,6 +27,8 @@ type DeployLocal = {
   email_from?: string;
   /** "eu": live conversations (Durable Objects) are kept in the EU, like the database. */
   data_jurisdiction?: string;
+  /** One model for everyone, e.g. @cf/meta/llama-4-scout-17b-16e-instruct. Unset: per tenant. */
+  voice_model?: string;
 };
 
 const args = process.argv.slice(2);
@@ -77,6 +82,7 @@ if (!settings.database_id) {
 }
 
 if (option("origin")) settings.app_origin = option("origin")!.replace(/\/+$/, "");
+if (option("voice-model")) settings.voice_model = option("voice-model") === "tenant" ? undefined : option("voice-model");
 if (option("email-from")) settings.email_from = option("email-from");
 if (flag("close-signup")) settings.allow_signup = false;
 if (flag("open-signup")) settings.allow_signup = true;
@@ -110,6 +116,7 @@ if (!settings.app_origin) {
 
 console.log(`
 Done. Your app: ${settings.app_origin}
+AI model: ${settings.voice_model ?? "per tenant (Claude first, needs AI Gateway credits)"}
 Sign-in by emailed code: ${settings.email_from ? `on, sent from ${settings.email_from}` : "off (passkeys only)"}
 New accounts: ${settings.allow_signup ? "OPEN. Create yours, then run: npm run cf:setup -- --close-signup" : "closed"}
 Note: passkeys are tied to this address. If you move the app to another address

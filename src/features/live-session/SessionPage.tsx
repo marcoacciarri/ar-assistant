@@ -52,7 +52,16 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
 /** Mounted only once consent is on record, so no connection is even attempted before that. */
 function Conversation({ sessionId }: { sessionId: string }) {
   const { mic, refreshMic } = useMediaDevices();
-  const voice = useVoiceAgent({ agent: "SessionAgent", name: sessionId });
+  const voice = useVoiceAgent({
+    agent: "SessionAgent",
+    name: sessionId,
+    // On a phone the microphone also hears the assistant through the loudspeaker. The
+    // library's defaults (0.05 for 2 chunks) let that echo cut the assistant off mid-
+    // sentence; these ask for clearly louder, longer speech before treating it as you
+    // talking over it.
+    interruptThreshold: 0.12,
+    interruptChunks: 4,
+  });
   // "In a session" means the microphone is live. A typed question also makes the
   // assistant think, but must not show the microphone as on.
   const [started, setStarted] = useState(false);
