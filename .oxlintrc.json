@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "import", "jsx-a11y"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error"
+  },
+  "ignorePatterns": ["dist", ".wrangler", "worker-configuration.d.ts", "test-results", "playwright-report"],
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)(worker|tests|scripts)(/|$)", "message": "The browser app must not import server, test or script code. Share types through contracts/." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/features/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)(worker|tests|scripts)(/|$)", "message": "The browser app must not import server, test or script code. Share types through contracts/." },
+          { "regex": "^(\\.\\./)+app(/|$)", "message": "A feature must not import from app/. app/ wires features together, not the other way round." },
+          { "regex": "^\\.\\./[^./][^/]*/.+", "message": "Import another feature through its index.ts only (e.g. \"../auth\"), not its internal files." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)(worker|tests|scripts)(/|$)", "message": "The browser app must not import server, test or script code. Share types through contracts/." },
+          { "regex": "(^|/)(features|app)(/|$)", "message": "shared/ must not depend on features/ or app/." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/app/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)(worker|tests|scripts)(/|$)", "message": "The browser app must not import server, test or script code. Share types through contracts/." },
+          { "regex": "(^|/)features/[^/]+/.+", "message": "Import a feature through its index.ts only (e.g. \"../features/auth\")." }
+        ] }]
+      }
+    },
+    {
+      "files": ["worker/**", "contracts/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "(^|/)src(/|$)", "message": "Server and contract code must not import the browser app." }
+        ] }]
+      }
+    }
+  ]
+}

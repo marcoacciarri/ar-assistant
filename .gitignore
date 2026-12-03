@@ -4,3 +4,7 @@ dist
 .dev.vars
 *.local
 worker-configuration.d.ts
+.dev.vars.*
+!.dev.vars.example
+test-results
+playwright-report

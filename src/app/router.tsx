@@ -5,8 +5,8 @@ import { useAuth } from "../features/auth";
 import { BrandMark, ListIcon, MicIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
-const LivePage = lazy(() => import("../features/live-session/LivePage"));
-const HistoryPage = lazy(() => import("../features/sessions-history/HistoryPage"));
+const LivePage = lazy(() => import("../features/live-session").then((m) => ({ default: m.LivePage })));
+const HistoryPage = lazy(() => import("../features/sessions-history").then((m) => ({ default: m.HistoryPage })));
 
 function Shell() {
   const { signOut } = useAuth();

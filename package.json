@@ -8,8 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "types": "wrangler types",
-    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json",
+    "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.tools.json",
+    "lint": "oxlint --deny-warnings",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "auth:schema": "node --no-warnings scripts/auth-schema.ts"
   },
@@ -28,9 +30,11 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
     "@cloudflare/vitest-plugin": "^1.10.2",
+    "@playwright/test": "^1.65.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2",
