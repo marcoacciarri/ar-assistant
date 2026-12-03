@@ -13,17 +13,14 @@
     {
       "binding": "DB",
       "database_name": "ar-assistant-db",
-      // Placeholder: local dev ignores it. The real database must be created with
-      // `wrangler d1 create ar-assistant-db --jurisdiction=eu` (the EU restriction
-      // can only be set at creation) and its id pasted here before the first deploy.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // No database_id here on purpose: it differs per Cloudflare account. Local
+      // development needs none. `npm run cf:setup` creates the database in your own
+      // account and records its id in deploy.local.json (not committed).
       "migrations_dir": "migrations"
     }
   ],
-  // Login settings are not kept here. Before the first deploy:
-  //   wrangler secret put BETTER_AUTH_SECRET   (long random text; signs login cookies)
-  //   APP_ORIGIN  = the app's exact https address (passkeys are tied to it)
-  //   ALLOW_SIGNUP = 1 only while you create your own account
-  // Without the first two, nobody can sign in. See .dev.vars.example.
+  // Nothing account-specific is kept in this file. `npm run cf:setup` puts the
+  // database id and the app's address in deploy.local.json and stores the cookie
+  // signing secret with Cloudflare; vite.config.ts merges them in at build time.
   "observability": { "enabled": true }
 }

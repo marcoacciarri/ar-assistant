@@ -60,33 +60,39 @@ use the Chrome you already have with `PW_CHANNEL=chrome npm run test:e2e`.
 
 ## Deploy your own
 
-You need a Cloudflare account. The free plan is enough for Phase 1.
+You need a Cloudflare account (the free plan is enough for Phase 1) and to be
+logged in with `npx wrangler login`. Then:
 
-1. Create the database. The EU restriction can only be chosen at creation; leave
-   the flag out if you do not want it.
-   ```bash
-   npx wrangler d1 create ar-assistant-db --jurisdiction=eu
-   ```
-   Put the `database_id` it prints into `wrangler.jsonc`, replacing the one there.
-2. Create its tables.
-   ```bash
-   npx wrangler d1 migrations apply DB --remote
-   ```
-3. Set the secret that signs login cookies (any long random text).
-   ```bash
-   npx wrangler secret put BETTER_AUTH_SECRET
-   ```
-4. In `wrangler.jsonc`, set `APP_ORIGIN` to the exact address the app will be
-   opened at. Passkeys are tied to this address: if it changes later, existing
-   passkeys stop working.
-5. Build and deploy.
-   ```bash
-   npm run build && npx wrangler deploy
-   ```
-6. Sign-up is closed by default. Set `ALLOW_SIGNUP` to `"1"` in `wrangler.jsonc`,
-   deploy, create your account, then set it back and deploy again.
+```bash
+npm run cf:setup
+```
 
-Without `BETTER_AUTH_SECRET` and `APP_ORIGIN` nobody can sign in. That is on purpose.
+That one command, on your own account:
+
+1. creates the database, restricted to the EU (add `-- --no-eu` if you do not want
+   that; it can only be chosen at creation),
+2. creates its tables,
+3. deploys the app and prints its address,
+4. stores a random secret that signs login cookies,
+5. opens sign-up so that you can create your account.
+
+Open the address, choose "Create an account", then close sign-up:
+
+```bash
+npm run cf:setup -- --close-signup
+```
+
+Good to know:
+
+- Nothing about your account is committed. The database id and the app's address
+  live in `deploy.local.json`, which git ignores. Keep that file.
+- Later deploys: `npm run deploy`. After pulling new migrations: `npm run cf:setup`
+  again (it is safe to repeat).
+- Your own domain: `npm run cf:setup -- --origin=https://app.example.com`, and add
+  the domain to the Worker in the Cloudflare dashboard. Passkeys are tied to the
+  address, so choose it before creating accounts: moving later breaks existing passkeys.
+- Several Cloudflare accounts: put `CLOUDFLARE_ACCOUNT_ID=<id>` in a `.env` file first.
+- Without the cookie secret and the app address nobody can sign in. That is on purpose.
 
 ## License
 
