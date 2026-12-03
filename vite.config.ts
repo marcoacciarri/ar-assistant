@@ -7,7 +7,7 @@ import { defineConfig } from "vite";
  * Settings that belong to one Cloudflare account, written by `npm run cf:setup`
  * and never committed. Absent on a fresh clone, where only local development runs.
  */
-type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean };
+type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean; email_from?: string };
 const DEPLOY_LOCAL = "deploy.local.json";
 const deployLocal: DeployLocal = existsSync(DEPLOY_LOCAL) ? JSON.parse(readFileSync(DEPLOY_LOCAL, "utf8")) : {};
 
@@ -26,6 +26,7 @@ export default defineConfig(({ command }) => ({
           ...config.vars,
           ...(deployLocal.app_origin ? { APP_ORIGIN: deployLocal.app_origin } : {}),
           ...(deployLocal.allow_signup ? { ALLOW_SIGNUP: "1" } : {}),
+          ...(deployLocal.email_from ? { EMAIL_FROM: deployLocal.email_from } : {}),
         };
       },
     }),

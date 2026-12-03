@@ -6,6 +6,9 @@
 //   npm run cf:setup -- --origin=https://app.example.com   use your own domain
 //   npm run cf:setup -- --close-signup    stop accepting new accounts
 //   npm run cf:setup -- --open-signup     accept new accounts again
+//   npm run cf:setup -- --email-from=login@example.com
+//       turn on sign-in by emailed code for lost passkeys. The domain must first be
+//       enabled for sending in your account: npx wrangler email sending enable example.com
 //
 // With several Cloudflare accounts, put CLOUDFLARE_ACCOUNT_ID=<id> in a .env file first.
 import { execFileSync } from "node:child_process";
@@ -14,7 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const DB_NAME = "ar-assistant-db";
 const FILE = "deploy.local.json";
-type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean };
+type DeployLocal = { database_id?: string; app_origin?: string; allow_signup?: boolean; email_from?: string };
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -66,6 +69,7 @@ if (!settings.database_id) {
 }
 
 if (option("origin")) settings.app_origin = option("origin")!.replace(/\/+$/, "");
+if (option("email-from")) settings.email_from = option("email-from");
 if (flag("close-signup")) settings.allow_signup = false;
 if (flag("open-signup")) settings.allow_signup = true;
 // On first setup sign-up is open, so that you can create your own account.
@@ -96,6 +100,7 @@ if (!settings.app_origin) {
 
 console.log(`
 Done. Your app: ${settings.app_origin}
+Sign-in by emailed code: ${settings.email_from ? `on, sent from ${settings.email_from}` : "off (passkeys only)"}
 New accounts: ${settings.allow_signup ? "OPEN. Create yours, then run: npm run cf:setup -- --close-signup" : "closed"}
 Note: passkeys are tied to this address. If you move the app to another address
 later, existing passkeys stop working.`);

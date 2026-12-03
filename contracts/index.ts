@@ -8,6 +8,7 @@ export const meSchema = z.object({
   userId: z.string(),
   tenantId: z.string(),
   role: roleSchema,
+  recoveryEmail: z.string().nullable(),
   tenant: z.object({
     name: z.string(),
     modelProvider: z.string(),
@@ -15,6 +16,13 @@ export const meSchema = z.object({
   }),
 });
 export type Me = z.infer<typeof meSchema>;
+
+/** What this deployment offers on the sign-in screen. */
+export const appConfigSchema = z.object({
+  signupOpen: z.boolean(),
+  emailLogin: z.boolean(),
+});
+export type AppConfig = z.infer<typeof appConfigSchema>;
 
 export const workSessionSchema = z.object({
   id: z.string(),

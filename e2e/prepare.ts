@@ -8,7 +8,7 @@ export const E2E_STATE = ".wrangler/e2e-state";
 
 writeFileSync(
   ".dev.vars.e2e",
-  `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64")}\nALLOW_SIGNUP=1\nDEV_AUTH=0\n`,
+  `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64")}\nALLOW_SIGNUP=1\nDEV_AUTH=0\nEMAIL_FROM=login@example.com\n`,
 );
 rmSync(E2E_STATE, { recursive: true, force: true });
 execFileSync("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--config", "wrangler.jsonc", "--persist-to", E2E_STATE], {

@@ -11,7 +11,7 @@ export default defineConfig(async () => {
         wrangler: { configPath: "./wrangler.jsonc" },
         // Tests state their own settings so a developer's .dev.vars cannot change the outcome.
         miniflare: {
-          bindings: { TEST_MIGRATIONS: migrations, BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef", DEV_AUTH: "", ALLOW_SIGNUP: "", APP_ORIGIN: "" },
+          bindings: { TEST_MIGRATIONS: migrations, BETTER_AUTH_SECRET: "test-only-secret-0123456789abcdef", DEV_AUTH: "", ALLOW_SIGNUP: "", APP_ORIGIN: "", EMAIL_FROM: "" },
         },
       }),
     ],

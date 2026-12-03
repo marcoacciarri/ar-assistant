@@ -22,5 +22,10 @@
   // Nothing account-specific is kept in this file. `npm run cf:setup` puts the
   // database id and the app's address in deploy.local.json and stores the cookie
   // signing secret with Cloudflare; vite.config.ts merges them in at build time.
+  // Sends the sign-in codes for the email fallback. It only works once a domain is
+  // enabled for sending in your account (`wrangler email sending enable <domain>`)
+  // and `npm run cf:setup -- --email-from=login@<domain>` has been run. Until then
+  // the app simply offers passkeys only.
+  "send_email": [{ "name": "EMAIL" }],
   "observability": { "enabled": true }
 }

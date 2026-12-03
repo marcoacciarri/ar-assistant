@@ -12,7 +12,7 @@ Early. Phase 1 (the skeleton) is done; the assistant itself is not built yet.
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Accounts with passkeys, private workspaces, work-session history, tests, CI | Done |
+| 1 | Accounts with passkeys and email recovery, private workspaces, work-session history, tests, CI | Done |
 | 2 | Live voice, install to home screen, keep screen awake | Next |
 | 3 | Camera: the assistant sees what you see | Planned |
 | 4 | Hands-free polish, step-by-step mode | Planned |
@@ -26,8 +26,9 @@ Early. Phase 1 (the skeleton) is done; the assistant itself is not built yet.
 - **Server**: one Cloudflare Worker (`worker/`) with a Hono API under `/api`.
 - **Data**: Cloudflare D1. Every row belongs to a workspace (tenant), and all
   queries go through one data layer that scopes them by workspace and user.
-- **Login**: passkeys only (Better Auth). No passwords. Creating an account asks
-  for no personal details.
+- **Login**: passkeys (Better Auth). No passwords. Creating an account asks for
+  no personal details. Optional fallback for a lost passkey: a recovery email you
+  add and confirm yourself, which can then receive a one-time sign-in code.
 - **Privacy by default**: text transcripts are kept 30 days; audio and images
   are never stored.
 
@@ -91,6 +92,14 @@ Good to know:
 - Your own domain: `npm run cf:setup -- --origin=https://app.example.com`, and add
   the domain to the Worker in the Cloudflare dashboard. Passkeys are tied to the
   address, so choose it before creating accounts: moving later breaks existing passkeys.
+- Sign-in by emailed code (the lost-passkey fallback) is off until you give it a
+  sender. You need a domain on Cloudflare DNS in the same account:
+  ```bash
+  npx wrangler email sending enable example.com
+  npm run cf:setup -- --email-from=login@example.com
+  ```
+  Enabling sending adds mail records to the domain, including a strict DMARC
+  policy; check that first if the domain already sends mail from elsewhere.
 - Several Cloudflare accounts: put `CLOUDFLARE_ACCOUNT_ID=<id>` in a `.env` file first.
 - Without the cookie secret and the app address nobody can sign in. That is on purpose.
 

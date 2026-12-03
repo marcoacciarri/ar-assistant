@@ -14,3 +14,7 @@ DEV_AUTH=0
 # Only needed when the app is not on localhost (a deployed Worker, or a tunnel to
 # your phone): the exact address it is opened at. Passkeys are tied to this address.
 # APP_ORIGIN=https://app.example.com
+
+# Turns on the emailed-code fallback for a lost passkey. Locally no email is really
+# sent: the dev server prints its subject line, which contains the code.
+EMAIL_FROM=login@example.com

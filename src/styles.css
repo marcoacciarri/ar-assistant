@@ -323,3 +323,65 @@ p {
   min-height: 56px;
   font-size: 1.0625rem;
 }
+
+/* Account screen and the email-code form */
+h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.panel.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.125rem;
+}
+.panel.section > * {
+  padding: 0;
+  border-top: 0;
+}
+.panel.section .message {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+}
+.panel.section .message[role="alert"] {
+  border-color: var(--danger-line);
+}
+.stack-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.stack-form label {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+.stack-form input {
+  min-height: 56px;
+  padding: 0 1rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.stack-form input[readonly] {
+  color: var(--text-muted);
+}
+.stack-form .button {
+  margin-top: 0.375rem;
+}
+.link-button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

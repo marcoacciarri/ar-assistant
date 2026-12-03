@@ -1,16 +1,22 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { Role } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
-import { createAuth, LOCAL_HOSTS, type AuthVars } from "./index";
+import { createAuth, LOCAL_HOSTS, PLACEHOLDER_EMAIL_DOMAIN, type AuthVars } from "./index";
 
-export type Identity = { userId: string; tenantId: string; role: Role };
+export type Identity = {
+  userId: string;
+  tenantId: string;
+  role: Role;
+  /** The confirmed address that can receive a sign-in code if the passkey is lost. */
+  recoveryEmail: string | null;
+};
 
 export type AppEnv = {
   Bindings: Env & AuthVars;
   Variables: { identity: Identity; tenantDb: TenantDb };
 };
 
-const DEV_IDENTITY: Identity = { userId: "dev-user", tenantId: "dev-tenant", role: "owner" };
+const DEV_IDENTITY: Identity = { userId: "dev-user", tenantId: "dev-tenant", role: "owner", recoveryEmail: null };
 
 /** The signed-in user (from the login cookie) and the workspace they belong to. */
 async function sessionIdentity(c: Context<AppEnv>): Promise<Identity | null> {
@@ -21,7 +27,10 @@ async function sessionIdentity(c: Context<AppEnv>): Promise<Identity | null> {
   )
     .bind(session.user.id)
     .first<{ tenant_id: string; role: Role }>();
-  return membership && { userId: session.user.id, tenantId: membership.tenant_id, role: membership.role };
+  if (!membership) return null;
+  const { id, email, emailVerified } = session.user;
+  const recoveryEmail = emailVerified && !email.endsWith(PLACEHOLDER_EMAIL_DOMAIN) ? email : null;
+  return { userId: id, tenantId: membership.tenant_id, role: membership.role, recoveryEmail };
 }
 
 /** Shortcut for local development and tests: only with DEV_AUTH=1, only on localhost. */

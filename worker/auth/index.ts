@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { buildAuthOptions } from "./options";
+import { waitUntil } from "cloudflare:workers";
+import { APP_NAME, buildAuthOptions } from "./options";
 
 export type AuthVars = {
   /** Secret that signs login cookies. Set with `wrangler secret put BETTER_AUTH_SECRET`. */
@@ -9,8 +10,28 @@ export type AuthVars = {
   APP_ORIGIN?: string;
   /** "1" lets new people create an account. Anything else: existing accounts only. */
   ALLOW_SIGNUP?: string;
+  /** Sender of sign-in codes, on a domain enabled for sending, e.g. login@example.com. Unset: passkeys only. */
+  EMAIL_FROM?: string;
   DEV_AUTH?: string;
 };
+
+/** Accounts start with a made-up address under this never-deliverable domain. */
+export const PLACEHOLDER_EMAIL_DOMAIN = "@users.invalid";
+
+/** Is the emailed-code fallback switched on for this deployment? */
+export const emailLoginEnabled = (env: Partial<Env> & AuthVars) => Boolean(env.EMAIL_FROM && env.EMAIL);
+
+async function sendCodeEmail(env: Env & AuthVars, to: string, code: string) {
+  if (to.endsWith(PLACEHOLDER_EMAIL_DOMAIN)) return;
+  const text = `Your ${APP_NAME} code is ${code}\n\nIt works for 10 minutes. If you did not ask for it, ignore this email: nobody can sign in without the code.`;
+  await env.EMAIL.send({
+    from: { name: APP_NAME, email: env.EMAIL_FROM! },
+    to,
+    subject: `${code} is your ${APP_NAME} code`,
+    text,
+    html: `<p>Your ${APP_NAME} code is</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p><p>It works for 10 minutes. If you did not ask for it, ignore this email: nobody can sign in without the code.</p>`,
+  });
+}
 
 export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -51,6 +72,8 @@ export function createAuth(env: Env & AuthVars, requestUrl: string) {
       database: env.DB,
       secret: env.BETTER_AUTH_SECRET,
       origin,
+      waitUntil,
+      sendCode: emailLoginEnabled(env) ? (email, code) => sendCodeEmail(env, email, code) : undefined,
       registration: {
         // A passkey can be created without being signed in: that is how you sign up.
         requireSession: false,
@@ -70,7 +93,7 @@ export function createAuth(env: Env & AuthVars, requestUrl: string) {
               name: user.name,
               // The library needs an email. `.invalid` can never receive mail; a real,
               // verified address is added later with the email fallback.
-              email: `${user.id}@users.invalid`,
+              email: `${user.id}${PLACEHOLDER_EMAIL_DOMAIN}`,
               emailVerified: false,
             },
             { method: "passkey" },

@@ -9,6 +9,7 @@ declare global {
       DEV_AUTH?: string;
       ALLOW_SIGNUP?: string;
       APP_ORIGIN?: string;
+      EMAIL_FROM?: string;
     }
   }
 }

@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { meSchema } from "../../../contracts";
+import { appConfigSchema, meSchema } from "../../../contracts";
 import { api } from "../../shared/lib/api";
 
 export const meQueryOptions = queryOptions({
@@ -12,4 +12,11 @@ export const meQueryOptions = queryOptions({
   // focus away and back.
   refetchOnWindowFocus: (query) => query.state.data !== undefined,
   refetchOnReconnect: (query) => query.state.data !== undefined,
+});
+
+/** What this deployment offers on the sign-in screen (open sign-up, emailed codes). */
+export const appConfigQueryOptions = queryOptions({
+  queryKey: ["app-config"],
+  queryFn: () => api("/config", appConfigSchema),
+  staleTime: 5 * 60_000,
 });

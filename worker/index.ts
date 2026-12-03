@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { createWorkSessionSchema, type Me } from "../contracts";
-import { createAuth } from "./auth";
+import { createWorkSessionSchema, type AppConfig, type Me } from "../contracts";
+import { createAuth, emailLoginEnabled } from "./auth";
 import { requireIdentity, type AppEnv } from "./auth/identity";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -21,6 +21,14 @@ app.use(async (c, next) => {
 });
 
 app.get("/health", (c) => c.json({ ok: true }));
+
+// What the sign-in screen may offer. Public, and says nothing about any account.
+app.get("/config", (c) =>
+  c.json({
+    signupOpen: c.env.ALLOW_SIGNUP === "1",
+    emailLogin: emailLoginEnabled(c.env),
+  } satisfies AppConfig),
+);
 
 // Sign-up, sign-in and sign-out. Public by nature; the library checks each call itself.
 app.on(["GET", "POST"], ["/auth/*"], async (c) => {

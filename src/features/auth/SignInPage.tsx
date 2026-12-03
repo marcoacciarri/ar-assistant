@@ -1,33 +1,56 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { BrandMark, KeyIcon } from "../../shared/ui/icons";
-import { authClient } from "./client";
-import { meQueryOptions } from "./queries";
+import { authClient, orThrow } from "./client";
+import { EmailCodeForm } from "./EmailCodeForm";
+import { appConfigQueryOptions, meQueryOptions } from "./queries";
 
-type Result = { error?: { message?: string } | null };
-
-/** The library reports failures as a value; turn them into a thrown error for the mutation. */
-async function orThrow(call: Promise<Result | undefined>, fallback: string) {
-  const result = await call;
-  if (result?.error) throw new Error(result.error.message || fallback);
-}
-
-/** Shown when nobody is signed in. Passkeys only: the device's fingerprint, face or PIN. */
+/** Shown when nobody is signed in. Passkeys first; an emailed code if the passkey is lost. */
 export function SignInPage() {
   const queryClient = useQueryClient();
-  const onSuccess = () => queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey });
+  const config = useQuery(appConfigQueryOptions).data;
+  const [recovering, setRecovering] = useState(false);
+  const signedIn = () => queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey });
 
   const signIn = useMutation({
     mutationFn: () => orThrow(authClient.signIn.passkey(), "Could not sign in."),
-    onSuccess,
+    onSuccess: signedIn,
   });
   const signUp = useMutation({
     mutationFn: () => orThrow(authClient.passkey.addPasskey({ createSession: true }), "Could not create the account."),
-    onSuccess,
+    onSuccess: signedIn,
   });
 
   const busy = signIn.isPending || signUp.isPending;
   const error = signIn.error ?? signUp.error;
   const supported = typeof window.PublicKeyCredential !== "undefined";
+
+  if (recovering) {
+    return (
+      <main className="sign-in">
+        <div className="intro">
+          <h1>Sign in by email</h1>
+          <p>For when you no longer have your passkey. This works only with the recovery email you added to your account.</p>
+        </div>
+        <div className="actions">
+          <EmailCodeForm
+            emailLabel="Your recovery email"
+            sentMessage={(email) => `If ${email} is the recovery email of an account, a code is on its way. It works for 10 minutes.`}
+            submitLabel="Sign in"
+            requestCode={(email) =>
+              orThrow(authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" }), "Could not send the code.")
+            }
+            confirmCode={(email, otp) => orThrow(authClient.signIn.emailOtp({ email, otp }), "That code did not work.")}
+            // Straight to the Account screen, where a new passkey can be created.
+            onDone={() => window.location.assign("/account")}
+          />
+          <button type="button" className="button secondary" onClick={() => setRecovering(false)}>
+            Back
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="sign-in">
@@ -54,9 +77,11 @@ export function SignInPage() {
               <KeyIcon />
               Sign in with a passkey
             </button>
-            <button type="button" className="button secondary" disabled={busy} onClick={() => signUp.mutate()}>
-              Create an account
-            </button>
+            {config?.signupOpen !== false && (
+              <button type="button" className="button secondary" disabled={busy} onClick={() => signUp.mutate()}>
+                Create an account
+              </button>
+            )}
             <p className="note">
               A passkey uses this device's fingerprint, face or PIN. There is no password, and creating an account asks
               for no personal details.
@@ -66,6 +91,11 @@ export function SignInPage() {
           <p className="message" role="alert">
             This browser does not support passkeys, which are needed to sign in.
           </p>
+        )}
+        {config?.emailLogin && (
+          <button type="button" className="link-button" disabled={busy} onClick={() => setRecovering(true)}>
+            Lost your passkey? Sign in by email
+          </button>
         )}
       </div>
     </main>

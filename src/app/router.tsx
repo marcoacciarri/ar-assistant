@@ -1,8 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
-import { useAuth } from "../features/auth";
-import { BrandMark, ListIcon, MicIcon } from "../shared/ui/icons";
+import { AccountPage, useAuth } from "../features/auth";
+import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
 const LivePage = lazy(() => import("../features/live-session").then((m) => ({ default: m.LivePage })));
@@ -35,6 +35,10 @@ function Shell() {
           <ListIcon />
           History
         </Link>
+        <Link to="/account">
+          <PersonIcon />
+          Account
+        </Link>
       </nav>
     </>
   );
@@ -48,9 +52,11 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LivePage });
 const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: "/history", component: HistoryPage });
 
+const accountRoute = createRoute({ getParentRoute: () => rootRoute, path: "/account", component: AccountPage });
+
 export const createAppRouter = (queryClient: QueryClient) =>
   createRouter({
-    routeTree: rootRoute.addChildren([liveRoute, historyRoute]),
+    routeTree: rootRoute.addChildren([liveRoute, historyRoute, accountRoute]),
     context: { queryClient },
     defaultPreload: "intent",
   });
