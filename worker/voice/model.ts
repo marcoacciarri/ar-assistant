@@ -6,7 +6,7 @@ import { createAI, type CloudflareLanguageModelId } from "agents/models/ai-sdk";
  * AI vendor key ever sits in this app. Claude is billed to the Cloudflare account
  * (Unified Billing); if the account cannot use it, the open model answers instead.
  */
-const OPEN_MODEL: CloudflareLanguageModelId = "@cf/meta/llama-4-scout-17b-16e-instruct";
+export const OPEN_MODEL: CloudflareLanguageModelId = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const MODELS: Record<string, { primary: CloudflareLanguageModelId; fallback: CloudflareLanguageModelId[] }> = {
   claude: { primary: "anthropic/claude-haiku-5.5", fallback: [OPEN_MODEL] },
   "workers-ai": { primary: OPEN_MODEL, fallback: [] },

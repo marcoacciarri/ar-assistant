@@ -93,3 +93,48 @@ describe("live voice connection", () => {
     expect((await call("/api/consent/everything", { method: "PUT" })).status).toBe(404);
   });
 });
+
+describe("AI service status", () => {
+  const withAi = (run: () => Promise<unknown>) => ({ ...devEnv, AI: { run } as unknown as Ai });
+
+  it("recognises the daily free limit, other failures, and a healthy service", async () => {
+    const limit = withAi(async () => {
+      throw new Error("AiError: you have used up your daily free allocation of 10,000 neurons (4006)");
+    });
+    expect(await (await call("/api/ai-status", {}, limit)).json()).toEqual({ state: "daily-limit" });
+
+    const down = withAi(async () => {
+      throw new Error("AiError: out of capacity");
+    });
+    expect(await (await call("/api/ai-status", {}, down)).json()).toEqual({ state: "unavailable" });
+
+    expect(await (await call("/api/ai-status", {}, withAi(async () => ({ response: "ok" })))).json()).toEqual({ state: "ok" });
+  });
+
+  it("needs a login", async () => {
+    expect((await call("/api/ai-status", {}, env)).status).toBe(401);
+  });
+});
+
+describe("voice diagnostics", () => {
+  it("stores technical events for your own session only, and rejects oversized input", async () => {
+    const created = await call("/api/work-sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Diag" }),
+    });
+    const { id } = (await created.json()) as { id: string };
+    const post = (sessionId: string, body: unknown) =>
+      call(`/api/work-sessions/${sessionId}/diagnostics`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+    expect((await post(id, { events: [{ at: 1, kind: "status", detail: "listening" }] })).status).toBe(204);
+    expect((await post(id, { events: [{ at: 1, kind: "status", detail: "x".repeat(301) }] })).status).toBe(400);
+    expect((await post(id, { events: [] })).status).toBe(400);
+
+    // Someone else's session id: accepted silently, stored nowhere.
+    const other = await new TenantDb(env.DB, "t-a", "alice").createWorkSession("Not yours");
+    expect((await post(other.id, { events: [{ at: 2, kind: "status", detail: "planted" }] })).status).toBe(204);
+    const rows = await env.DB.prepare("SELECT session_id, detail FROM voice_diagnostics").all();
+    expect(rows.results).toEqual([{ session_id: id, detail: "listening" }]);
+  });
+});

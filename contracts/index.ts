@@ -64,3 +64,19 @@ export const transcriptEntrySchema = z.object({
 });
 export type TranscriptEntry = z.infer<typeof transcriptEntrySchema>;
 export const transcriptSchema = z.array(transcriptEntrySchema);
+
+/** A batch of technical events from a voice session. Never conversation content. */
+export const voiceDiagnosticsSchema = z.object({
+  events: z
+    .array(z.object({ at: z.number().int(), kind: z.string().max(40), detail: z.string().max(300) }))
+    .min(1)
+    .max(50),
+});
+export type VoiceDiagnostics = z.infer<typeof voiceDiagnosticsSchema>;
+
+/**
+ * Whether the AI service behind the voice can answer right now. "daily-limit": the
+ * deployment's Cloudflare account has used up its daily Workers AI allowance.
+ */
+export const aiStatusSchema = z.object({ state: z.enum(["ok", "daily-limit", "unavailable"]) });
+export type AiStatus = z.infer<typeof aiStatusSchema>;

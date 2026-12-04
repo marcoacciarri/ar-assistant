@@ -1,4 +1,4 @@
-import type { ConsentKind, TranscriptEntry, WorkSession } from "../../contracts";
+import type { ConsentKind, TranscriptEntry, VoiceDiagnostics, WorkSession } from "../../contracts";
 
 const DAY_MS = 86_400_000;
 
@@ -142,6 +142,20 @@ export class TenantDb {
       .bind(sessionId, this.tenantId, this.tenantId, this.userId)
       .all<{ id: string; role: TranscriptEntry["role"]; text: string; created_at: number }>();
     return results.map((r) => ({ id: r.id, role: r.role, text: r.text, createdAt: r.created_at }));
+  }
+
+  /** Stores technical voice events. Does nothing if the work session is not this person's. */
+  async addVoiceDiagnostics(sessionId: string, events: VoiceDiagnostics["events"]): Promise<void> {
+    await this.db.batch(
+      events.map((e) =>
+        this.db
+          .prepare(
+            `INSERT INTO voice_diagnostics (id, tenant_id, session_id, at, kind, detail)
+             SELECT ?, tenant_id, id, ?, ?, ? FROM work_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?`,
+          )
+          .bind(crypto.randomUUID(), e.at, e.kind, e.detail, sessionId, this.tenantId, this.userId),
+      ),
+    );
   }
 
   private audit(action: string, target: string, now: number) {

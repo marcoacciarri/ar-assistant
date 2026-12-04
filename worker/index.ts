@@ -5,12 +5,15 @@ import {
   consentKindSchema,
   createWorkSessionSchema,
   VOICE_AI_CONSENT_VERSION,
+  voiceDiagnosticsSchema,
+  type AiStatus,
   type AppConfig,
   type ConsentState,
   type Me,
 } from "../contracts";
 import { createAuth, emailLoginEnabled } from "./auth";
 import { requireIdentity, type AppEnv } from "./auth/identity";
+import { OPEN_MODEL } from "./voice/model";
 import { SessionAgent, sessionAgentName } from "./voice/session-agent";
 
 const api = new Hono<AppEnv>();
@@ -69,6 +72,30 @@ app.get("/work-sessions/:id", async (c) => {
 });
 
 app.get("/work-sessions/:id/transcript", async (c) => c.json(await c.get("tenantDb").listTranscript(c.req.param("id"))));
+
+/**
+ * Asked by the app only after a voice session failed to start, to explain why. It
+ * makes the smallest possible AI call: one token from the model the voice falls back to.
+ */
+app.get("/ai-status", async (c) => {
+  try {
+    await c.env.AI.run(OPEN_MODEL as keyof AiModels, { messages: [{ role: "user", content: "hi" }], max_tokens: 1 });
+    return c.json({ state: "ok" } satisfies AiStatus);
+  } catch (error) {
+    const message = String(error instanceof Error ? error.message : error);
+    console.error(JSON.stringify({ event: "ai.unavailable", message: message.slice(0, 200) }));
+    const state = /daily free allocation|4006/i.test(message) ? "daily-limit" : "unavailable";
+    return c.json({ state } satisfies AiStatus);
+  }
+});
+
+// Technical events from the browser's side of a voice session, to diagnose device problems.
+app.post("/work-sessions/:id/diagnostics", async (c) => {
+  const parsed = voiceDiagnosticsSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+  await c.get("tenantDb").addVoiceDiagnostics(c.req.param("id"), parsed.data.events);
+  return c.body(null, 204);
+});
 
 const consentState = async (c: { get: (key: "tenantDb") => AppEnv["Variables"]["tenantDb"] }): Promise<ConsentState> => ({
   voiceAi: (await c.get("tenantDb").consentVersion("voice-ai")) === VOICE_AI_CONSENT_VERSION,

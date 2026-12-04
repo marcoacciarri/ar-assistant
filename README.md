@@ -109,6 +109,11 @@ Good to know:
   That first, refused attempt costs about two seconds per answer, so without
   credits pin the open model:
   `npm run cf:setup -- --voice-model=@cf/meta/llama-4-scout-17b-16e-instruct`
+- Voice needs more than the free plan for real use. Workers AI gives 10,000 free
+  "neurons" a day; listening alone costs 700 per minute and the spoken answers come
+  on top, so the free allowance lasts roughly ten minutes of conversation a day.
+  When it runs out the app says so and voice stops until 00:00 UTC. The Workers
+  Paid plan lifts the limit and bills usage beyond the free allowance.
 - Sign-in by emailed code (the lost-passkey fallback) is off until you give it a
   sender. You need a domain on Cloudflare DNS in the same account:
   ```bash

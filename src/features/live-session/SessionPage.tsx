@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { aiStatusSchema } from "../../../contracts";
+import { api } from "../../shared/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -8,12 +10,20 @@ import { useAuth } from "../auth";
 import { useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
 import { workSessionQueryOptions } from "../sessions-history";
+import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
 
 /** "@cf/meta/llama-4-scout-17b-16e-instruct" → "llama-4-scout-17b-16e-instruct"; "anthropic/claude-…" → "claude-…". */
 function modelLabel(message: unknown): string | null {
   if (typeof message !== "object" || message === null) return null;
   const { type, model } = message as { type?: unknown; model?: unknown };
   return type === "answered_by" && typeof model === "string" ? (model.split("/").at(-1) ?? model) : null;
+}
+
+/** The next midnight UTC (when Cloudflare's daily allowance resets), as a local clock time. */
+function nextUtcMidnight() {
+  const now = new Date();
+  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(reset);
 }
 
 const STATUS_TEXT = {
@@ -67,8 +77,18 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [started, setStarted] = useState(false);
   const inCall = started && !(voice.status === "idle" && Boolean(voice.error));
   useWakeLock(inCall);
+  useVoiceDiagnostics(sessionId, voice, inCall);
 
   const answeredBy = modelLabel(voice.lastCustomMessage);
+
+  // Only when something has gone wrong: ask the server whether the AI service itself is the reason.
+  const aiStatus = useQuery({
+    queryKey: ["ai-status", voice.error],
+    queryFn: () => api("/ai-status", aiStatusSchema),
+    enabled: Boolean(voice.error),
+    staleTime: 60_000,
+    retry: false,
+  });
 
   // Keep the newest line in view without the person touching the screen.
   const bottom = useRef<HTMLDivElement>(null);
@@ -141,7 +161,11 @@ function Conversation({ sessionId }: { sessionId: string }) {
       )}
       {voice.error && mic !== "denied" && (
         <p className="message" role="alert">
-          {voice.error}
+          {aiStatus.data?.state === "daily-limit"
+            ? `The AI service has reached its free daily limit, so the assistant cannot listen or answer until it resets at ${nextUtcMidnight()}. Whoever runs this app can lift the limit by upgrading its Cloudflare plan.`
+            : aiStatus.data?.state === "unavailable"
+              ? "The AI service is not responding right now. Try again in a minute."
+              : voice.error}
         </p>
       )}
       {!voice.connected && (
