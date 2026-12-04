@@ -1,4 +1,4 @@
-import { Agent, type Connection } from "agents";
+import { Agent, type Connection, type ConnectionContext } from "agents";
 import { withVoice, WorkersAIFluxSTT, WorkersAITTS, type VoiceTurnContext } from "agents/voice";
 import { streamText } from "ai";
 import { TenantDb } from "../db/tenant-db";
@@ -40,6 +40,21 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
   }
   private get tenantDb() {
     return new TenantDb(this.env.DB, this.owner.tenantId, this.owner.userId);
+  }
+
+  /**
+   * A phone that loses signal never says goodbye, so its old connection lingers here
+   * as "in a call". When the phone comes back it reconnects under the same id, and the
+   * voice library would ignore its request to start listening again as a duplicate:
+   * the screen says "listening" but nothing is heard. So a returning connection first
+   * ends whatever its previous self left behind.
+   */
+  async onConnect(connection: Connection, ctx: ConnectionContext) {
+    for (const other of this.getConnections()) {
+      if (other.id === connection.id && other !== connection) other.close(1000, "replaced by a newer connection");
+    }
+    this.forceEndCall(connection);
+    await super.onConnect(connection, ctx);
   }
 
   /** The Worker has already checked login and ownership; re-check consent and expiry here. */
