@@ -29,7 +29,10 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
   // The name holds internal ids, so do not send it to the browser.
   static options = { sendIdentityOnConnect: false };
 
-  transcriber = new WorkersAIFluxSTT(this.env.AI);
+  // How sure the speech model must be that the person has finished before the assistant
+  // answers. At the default (0.7) a two-second pause mid-sentence ended the turn, and
+  // the rest of the sentence then cut the assistant off. People think aloud while working.
+  transcriber = new WorkersAIFluxSTT(this.env.AI, { eotThreshold: 0.85 });
   tts = new WorkersAITTS(this.env.AI);
 
   private get owner() {
