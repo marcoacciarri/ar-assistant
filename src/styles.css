@@ -508,19 +508,13 @@ h2 {
   line-height: 1.35;
   font-weight: 600;
 }
-.plan-list {
-  margin: 0;
-  padding-left: 1.5rem;
+.offline-voice {
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  max-height: 32vh;
-  overflow-y: auto;
-  color: var(--text-soft);
 }
-.plan-list [aria-current="step"] {
-  color: var(--text);
-  font-weight: 700;
+.offline-voice .note {
+  margin: 0;
 }
 .offline-bar {
   margin: 0;

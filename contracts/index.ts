@@ -122,3 +122,7 @@ export const planMessageSchema = z.object({ type: z.literal("plan"), plan: planS
 export const cameraRequestMessageSchema = z.object({ type: z.literal("camera_request"), on: z.boolean() });
 /** Server to page: the person asked by voice to end the session. */
 export const endRequestMessageSchema = z.object({ type: z.literal("end_request") });
+
+/** Page to server, after steps were moved through with no signal: where the person got to. */
+export const planProgressSchema = z.object({ current: z.number().int().min(0).max(11), done: z.boolean() });
+export type PlanProgress = z.infer<typeof planProgressSchema>;

@@ -1,10 +1,13 @@
-import type { Plan } from "../../contracts";
+import type { Plan } from "./index";
 
 /**
  * Things a person says that the app acts on directly, without asking the AI model:
  * it is instant, and it cannot be misunderstood into something else. Only short,
  * whole utterances count ("next", "go back"); a longer sentence that merely contains
  * one of these words is an ordinary question for the model.
+ *
+ * Shared by the server (live sessions) and the page (moving through steps with no signal),
+ * so "next" means exactly the same thing in both places.
  */
 export type VoiceCommand =
   | { kind: "make-plan" }
@@ -67,3 +70,34 @@ export function parseVoiceCommand(utterance: string, plan: Pick<Plan, "steps"> |
 
 /** How a step is read out: "Step 2 of 6. Open the tap to drain it." */
 export const speakStep = (plan: Pick<Plan, "steps">, index: number) => `Step ${index + 1} of ${plan.steps.length}. ${plan.steps[index]}`;
+
+export type StepCommand = Extract<VoiceCommand, { kind: "next" | "back" | "repeat" | "go-to" | "restart" }>;
+export const isStepCommand = (command: VoiceCommand): command is StepCommand =>
+  command.kind === "next" || command.kind === "back" || command.kind === "repeat" || command.kind === "go-to" || command.kind === "restart";
+
+/**
+ * Applies a step command to a plan: where the person is afterwards, and what to say.
+ * Pure, so the server and an offline phone reach the same answer.
+ */
+export function stepPlan(plan: Plan, command: StepCommand): { plan: Plan; say: string } {
+  const last = plan.steps.length - 1;
+  const at = (current: number, done = false, lead = "") => {
+    const moved = { ...plan, current, done };
+    return { plan: moved, say: done ? "That was the last step. All done." : lead + speakStep(moved, current) };
+  };
+  const finished = { plan, say: "You have finished all the steps. Say start over to go through them again." };
+  switch (command.kind) {
+    case "next":
+      if (plan.done) return finished;
+      return plan.current >= last ? at(last, true) : at(plan.current + 1);
+    case "back":
+      if (plan.done) return at(last);
+      return at(Math.max(0, plan.current - 1), false, plan.current === 0 ? "You are on the first step. " : "");
+    case "repeat":
+      return plan.done ? finished : at(plan.current);
+    case "go-to":
+      return at(Math.min(Math.max(command.step, 0), last));
+    case "restart":
+      return at(0);
+  }
+}

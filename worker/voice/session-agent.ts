@@ -4,7 +4,7 @@ import { generateText, Output, streamText, type ModelMessage } from "ai";
 import { z } from "zod";
 import { CAMERA_AI_CONSENT_VERSION, cameraStateMessageSchema, frameMessageSchema, type Plan } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
-import { parseVoiceCommand, speakStep, type VoiceCommand } from "./commands";
+import { isStepCommand, parseVoiceCommand, speakStep, stepPlan, type VoiceCommand } from "../../contracts/voice-commands";
 import { PLANNER_PROMPT, planPrompt, systemPrompt, voiceModel } from "./model";
 
 /** Keeps the last 20 lines as context for the model; the full text lives in D1. */
@@ -179,34 +179,13 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
       return "Okay, I have cleared the steps.";
     }
 
-    const last = plan.steps.length - 1;
-    const moveTo = async (current: number, done = false) => {
-      await db.setPlanProgress(sessionId, current, done);
-      this.showPlan(connection, { ...plan, current, done });
-    };
-    switch (command.kind) {
-      case "next":
-        if (plan.done) return "You have finished all the steps. Say start over to go through them again.";
-        if (plan.current >= last) {
-          await moveTo(last, true);
-          return "That was the last step. All done.";
-        }
-        await moveTo(plan.current + 1);
-        return speakStep(plan, plan.current + 1);
-      case "back": {
-        const target = plan.done ? last : Math.max(0, plan.current - 1);
-        await moveTo(target);
-        return (plan.current === 0 && !plan.done ? "You are on the first step. " : "") + speakStep(plan, target);
-      }
-      case "repeat":
-        return plan.done ? "You have finished all the steps. Say start over to go through them again." : speakStep(plan, plan.current);
-      case "go-to":
-        await moveTo(command.step);
-        return speakStep(plan, command.step);
-      case "restart":
-        await moveTo(0);
-        return speakStep(plan, 0);
+    if (!isStepCommand(command)) return "";
+    const moved = stepPlan(plan, command);
+    if (moved.plan.current !== plan.current || moved.plan.done !== plan.done) {
+      await db.setPlanProgress(sessionId, moved.plan.current, moved.plan.done);
+      this.showPlan(connection, moved.plan);
     }
+    return moved.say;
   }
 
   /**

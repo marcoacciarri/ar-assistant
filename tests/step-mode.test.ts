@@ -2,7 +2,8 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TenantDb } from "../worker/db/tenant-db";
-import { parseVoiceCommand, speakStep } from "../worker/voice/commands";
+import { parseVoiceCommand, speakStep, stepPlan } from "../contracts/voice-commands";
+import app from "../worker/index";
 import { planPrompt } from "../worker/voice/model";
 
 const plan = { steps: ["Turn off the water.", "Open the tap.", "Swap the washer."] };
@@ -62,6 +63,28 @@ describe("spoken commands", () => {
   });
 });
 
+describe("moving through a plan", () => {
+  const start = { title: "Tap", steps: plan.steps, current: 0, done: false };
+
+  it("goes forward, finishes on the last step, and says where it is", () => {
+    const second = stepPlan(start, { kind: "next" });
+    expect(second).toEqual({ plan: { ...start, current: 1 }, say: "Step 2 of 3. Open the tap." });
+    const finished = stepPlan({ ...start, current: 2 }, { kind: "next" });
+    expect(finished.plan).toEqual({ ...start, current: 2, done: true });
+    expect(finished.say).toMatch(/last step/);
+    // Nothing further to go to.
+    expect(stepPlan(finished.plan, { kind: "next" }).plan).toEqual(finished.plan);
+  });
+
+  it("goes back (also out of 'finished'), repeats, jumps and restarts without leaving the plan", () => {
+    expect(stepPlan(start, { kind: "back" })).toEqual({ plan: start, say: "You are on the first step. Step 1 of 3. Turn off the water." });
+    expect(stepPlan({ ...start, current: 2, done: true }, { kind: "back" }).plan).toEqual({ ...start, current: 2, done: false });
+    expect(stepPlan({ ...start, current: 1 }, { kind: "repeat" }).say).toBe("Step 2 of 3. Open the tap.");
+    expect(stepPlan(start, { kind: "go-to", step: 99 }).plan.current).toBe(2);
+    expect(stepPlan({ ...start, current: 2, done: true }, { kind: "restart" }).plan).toEqual(start);
+  });
+});
+
 describe("a session's plan", () => {
   beforeAll(async () => {
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
@@ -94,5 +117,30 @@ describe("a session's plan", () => {
     expect(await alice.getPlan(session.id)).toEqual({ title: "New tap", steps: ["a", "b"], current: 0, done: false });
     await alice.deletePlan(session.id);
     expect(await alice.getPlan(session.id)).toBeNull();
+  });
+
+  it("accepts progress made offline, but only for a real step of your own plan", async () => {
+    const devEnv = { ...env, DEV_AUTH: "1" };
+    const call = (path: string, body?: unknown) =>
+      app.request(
+        `http://localhost${path}`,
+        body === undefined ? {} : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+        devEnv,
+      );
+    await call("/api/me"); // creates the local development user's workspace
+    const mine = new TenantDb(env.DB, "dev-tenant", "dev-user");
+    const session = await mine.createWorkSession("Tap");
+    const path = `/api/work-sessions/${session.id}/plan/progress`;
+
+    expect((await call(path, { current: 1, done: false })).status).toBe(404); // no plan yet
+    await mine.savePlan(session.id, "Tap", plan.steps);
+    expect((await call(path, { current: 5, done: false })).status).toBe(400); // past the end
+    expect((await call(path, { current: -1, done: false })).status).toBe(400);
+    expect(await (await call(path, { current: 2, done: true })).json()).toEqual({ title: "Tap", steps: plan.steps, current: 2, done: true });
+
+    // Someone else's session id gets nowhere.
+    const other = await new TenantDb(env.DB, "p-a", "alice").createWorkSession("Other");
+    await new TenantDb(env.DB, "p-a", "alice").savePlan(other.id, "Other", plan.steps);
+    expect((await call(`/api/work-sessions/${other.id}/plan/progress`, { current: 1, done: false })).status).toBe(404);
   });
 });

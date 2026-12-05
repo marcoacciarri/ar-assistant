@@ -4,6 +4,7 @@ import { secureHeaders } from "hono/secure-headers";
 import {
   consentKindSchema,
   createWorkSessionSchema,
+  planProgressSchema,
   CAMERA_AI_CONSENT_VERSION,
   CONSENT_VERSIONS,
   VOICE_AI_CONSENT_VERSION,
@@ -74,6 +75,18 @@ app.get("/work-sessions/:id", async (c) => {
 });
 
 app.get("/work-sessions/:id/plan", async (c) => c.json(await c.get("tenantDb").getPlan(c.req.param("id"))));
+
+// Steps moved through with no signal are reported here once the phone is back online.
+app.put("/work-sessions/:id/plan/progress", async (c) => {
+  const parsed = planProgressSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+  const db = c.get("tenantDb");
+  const plan = await db.getPlan(c.req.param("id"));
+  if (!plan) return c.json({ error: "not found" }, 404);
+  if (parsed.data.current >= plan.steps.length) return c.json({ error: "no such step" }, 400);
+  await db.setPlanProgress(c.req.param("id"), parsed.data.current, parsed.data.done);
+  return c.json(await db.getPlan(c.req.param("id")));
+});
 
 app.get("/work-sessions/:id/transcript", async (c) => c.json(await c.get("tenantDb").listTranscript(c.req.param("id"))));
 

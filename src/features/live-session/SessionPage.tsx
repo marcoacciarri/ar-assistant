@@ -7,7 +7,8 @@ import {
   frameRequestMessageSchema,
   planMessageSchema,
 } from "../../../contracts";
-import { api } from "../../shared/lib/api";
+import { isStepCommand, parseVoiceCommand } from "../../../contracts/voice-commands";
+import { api, ApiError } from "../../shared/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { installDirectPlayback } from "./directPlayback";
@@ -21,6 +22,8 @@ import { useMediaDevices } from "../media-devices";
 import { planQueryOptions, transcriptQueryOptions, workSessionQueryOptions } from "../sessions-history";
 import { PlanCard } from "./PlanCard";
 import { useCamera } from "./useCamera";
+import { useLocalSteps } from "./useLocalSteps";
+import { useOfflineListening } from "./useOfflineListening";
 import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
 
 /** "@cf/meta/llama-4-scout-17b-16e-instruct" → "llama-4-scout-17b-16e-instruct"; "anthropic/claude-…" → "claude-…". */
@@ -47,6 +50,16 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const session = useQuery(workSessionQueryOptions(tenantId, sessionId));
   const online = useOnline();
 
+  // A saved copy is shown even if refreshing it just failed (no signal): only the server
+  // answering "no such session" means it is really gone.
+  if (session.data) {
+    return (
+      <>
+        <h1 className="session-title">{session.data.title}</h1>
+        {voiceAi ? <Conversation sessionId={sessionId} /> : <VoiceConsent />}
+      </>
+    );
+  }
   if (session.isPending && !online) {
     return (
       <>
@@ -59,21 +72,16 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
     );
   }
   if (session.isPending) return <p className="status">Loading…</p>;
-  if (session.isError || !session.data) {
-    return (
-      <>
-        <h1>Session not found</h1>
-        <p className="lead">It may have been deleted after its keep-until date.</p>
-        <Link to="/history" className="button secondary">
-          Back to history
-        </Link>
-      </>
-    );
-  }
+  const gone = session.error instanceof ApiError && session.error.status === 404;
   return (
     <>
-      <h1 className="session-title">{session.data.title}</h1>
-      {voiceAi ? <Conversation sessionId={sessionId} /> : <VoiceConsent />}
+      <h1>{gone ? "Session not found" : "Could not open this session"}</h1>
+      <p className="lead">
+        {gone ? "It may have been deleted after its keep-until date." : "Check your connection and try again."}
+      </p>
+      <Link to="/history" className="button secondary">
+        Back to history
+      </Link>
     </>
   );
 }
@@ -107,6 +115,20 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [started, setStarted] = useState(false);
   const inCall = started && !(voice.status === "idle" && Boolean(voice.error));
   useWakeLock(inCall);
+
+  // With no connection the steps can still be moved through: by the buttons, or by voice
+  // where the phone can recognise speech by itself.
+  const moveLocally = useLocalSteps(tenantId, sessionId, plan, online);
+  const offlineEars = useOfflineListening((said) => {
+    const command = parseVoiceCommand(said, plan);
+    if (command && isStepCommand(command)) moveLocally(command);
+  });
+  // "Unreachable" rather than "offline": phones in flight mode do not always admit to being offline.
+  const unreachable = !voice.connected && (!online || Boolean(voice.error));
+  const { stop: stopOfflineEars } = offlineEars;
+  useEffect(() => {
+    if (!unreachable) stopOfflineEars();
+  }, [unreachable, stopOfflineEars]);
 
   // The camera is a separate switch with its own consent, asked the first time it is used.
   const { cameraAi } = useConsent();
@@ -260,7 +282,30 @@ function Conversation({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
-      {plan && <PlanCard plan={plan} onCommand={voice.connected ? (say) => voice.sendText(say) : undefined} />}
+      {plan && (
+        // Connected: the assistant moves the step and says it. Otherwise the phone does both itself.
+        <PlanCard plan={plan} onCommand={(say) => (voice.connected ? voice.sendText(say) : moveLocally({ kind: say }))} />
+      )}
+      {plan && unreachable && offlineEars.state !== "unsupported" && (
+        <div className="offline-voice">
+          {offlineEars.state === "listening" ? (
+            <button type="button" className="button secondary" onClick={offlineEars.stop}>
+              <MicOffIcon />
+              Stop listening
+            </button>
+          ) : (
+            <button type="button" className="button secondary" onClick={offlineEars.start}>
+              <MicIcon />
+              Listen for "next" and "back"
+            </button>
+          )}
+          <p className="note" role="status">
+            {offlineEars.state === "listening" && 'Listening on this phone only. Say "next", "back" or "repeat".'}
+            {offlineEars.state === "failed" && "This phone cannot recognise speech without a connection. Use the buttons above."}
+            {offlineEars.state === "off" && "Uses the phone's own speech recognition, which may not work without signal."}
+          </p>
+        </div>
+      )}
 
       <div className="transcript" aria-live="polite" ref={transcriptBox}>
         {earlier.length === 0 && voice.transcript.length === 0 && !voice.interimTranscript && (

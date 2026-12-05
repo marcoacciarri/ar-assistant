@@ -33,7 +33,7 @@ function Shell() {
       </header>
       {!online && (
         <p className="offline-bar" role="status">
-          You are offline. Saved sessions can be read; the assistant needs a connection to listen and answer.
+          You are offline. Saved sessions and their steps still work; the assistant needs a connection to answer questions.
         </p>
       )}
       <main className="screen">
