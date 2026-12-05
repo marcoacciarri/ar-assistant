@@ -12,6 +12,10 @@ export function ConsentSettings() {
             ? "You agreed that, during a session, your microphone is on, what you say is sent to an AI model, and the text is kept for a limited time."
             : "You have not agreed to the microphone and AI being used. You will be asked when you start a session."}
         </p>
+        <p className="note">
+          So that your sessions open with no signal, this device keeps a copy of their text and steps for up to a
+          week. Signing out removes it.
+        </p>
         {saveError && (
           <p className="message" role="alert">
             Could not save your choice. Check your connection and try again.

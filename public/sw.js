@@ -2,6 +2,10 @@
 // It keeps only the app's own files (the "shell"). It never touches /api or
 // /agents, so nothing personal is ever stored by it.
 const CACHE = "shell-v1";
+// Stored files are matched by address alone. Their names carry a fingerprint of their
+// content, so the same address is always the same file, whatever headers the request has;
+// without this a copy stored one way (for example by the "keep" message) is not found.
+const ANY_HEADERS = { ignoreVary: true };
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -31,7 +35,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match("/").then((cached) => cached ?? Response.error())),
+        .catch(() => caches.match("/", ANY_HEADERS).then((cached) => cached ?? Response.error())),
     );
     return;
   }
@@ -39,7 +43,7 @@ self.addEventListener("fetch", (event) => {
   // Scripts, styles, fonts and icons have a fingerprint in their name: once fetched, reuse.
   if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(
-      caches.match(request).then(
+      caches.match(request, ANY_HEADERS).then(
         (cached) =>
           cached ??
           fetch(request).then((response) => {
@@ -52,4 +56,24 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// The page hands over the list of app files it has loaded (see src/app/offline.ts), so
+// that the very first visit already leaves a complete copy for opening with no signal.
+self.addEventListener("message", (event) => {
+  const { type, files } = event.data ?? {};
+  if (type !== "keep" || !Array.isArray(files)) return;
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      Promise.all(
+        files
+          .filter((path) => typeof path === "string" && /^\/(?:$|manifest\.webmanifest$|assets\/|icons\/)/.test(path))
+          .map(async (path) => {
+            if (path !== "/" && (await cache.match(path, ANY_HEADERS))) return;
+            const response = await fetch(path).catch(() => null);
+            if (response?.ok) await cache.put(path, response);
+          }),
+      ),
+    ),
+  );
 });

@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { planResponseSchema, workSessionListSchema, workSessionSchema, type CreateWorkSession } from "../../../contracts";
+import { planResponseSchema, transcriptSchema, workSessionListSchema, workSessionSchema, type CreateWorkSession } from "../../../contracts";
 import { api } from "../../shared/lib/api";
 
 // Keys start with the tenant so one tenant's cached data can never be shown to another.
@@ -26,6 +26,13 @@ export const planQueryOptions = (tenantId: string, id: string) =>
   queryOptions({
     queryKey: [...keys.one(tenantId, id), "plan"] as const,
     queryFn: () => api(`/work-sessions/${encodeURIComponent(id)}/plan`, planResponseSchema),
+  });
+
+/** What was said in the session so far, as saved on the server. */
+export const transcriptQueryOptions = (tenantId: string, id: string) =>
+  queryOptions({
+    queryKey: [...keys.one(tenantId, id), "transcript"] as const,
+    queryFn: () => api(`/work-sessions/${encodeURIComponent(id)}/transcript`, transcriptSchema),
   });
 
 export function useCreateWorkSession(tenantId: string) {

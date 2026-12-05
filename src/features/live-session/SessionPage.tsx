@@ -12,12 +12,13 @@ import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { installDirectPlayback } from "./directPlayback";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useOnline } from "../../shared/hooks/useOnline";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
 import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/icons";
 import { useAuth } from "../auth";
 import { CameraConsent, useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
-import { planQueryOptions, workSessionQueryOptions } from "../sessions-history";
+import { planQueryOptions, transcriptQueryOptions, workSessionQueryOptions } from "../sessions-history";
 import { PlanCard } from "./PlanCard";
 import { useCamera } from "./useCamera";
 import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
@@ -44,7 +45,19 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
   const { tenantId } = useAuth();
   const { voiceAi } = useConsent();
   const session = useQuery(workSessionQueryOptions(tenantId, sessionId));
+  const online = useOnline();
 
+  if (session.isPending && !online) {
+    return (
+      <>
+        <h1>Not saved on this device</h1>
+        <p className="lead">You are offline, and this session has not been opened on this device before.</p>
+        <Link to="/history" className="button secondary">
+          Back to history
+        </Link>
+      </>
+    );
+  }
   if (session.isPending) return <p className="status">Loading…</p>;
   if (session.isError || !session.data) {
     return (
@@ -72,6 +85,12 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const { tenantId } = useAuth();
   const queryClient = useQueryClient();
   const plan = useQuery(planQueryOptions(tenantId, sessionId)).data ?? null;
+  const online = useOnline();
+  // What was said before this screen was opened, from the server's record (or the copy
+  // of it kept on this device). Lines spoken from now on come live from the voice connection.
+  const [openedAt] = useState(() => Date.now());
+  const saved = useQuery(transcriptQueryOptions(tenantId, sessionId)).data;
+  const earlier = saved?.filter((line) => line.createdAt < openedAt) ?? [];
   const { mic, refreshMic } = useMediaDevices();
   const voice = useVoiceAgent({
     agent: "SessionAgent",
@@ -161,9 +180,15 @@ function Conversation({ sessionId }: { sessionId: string }) {
     retry: false,
   });
 
+  // After every finished turn, fetch the saved conversation again so the copy on this device is current.
+  const { turnMetrics } = voice;
+  useEffect(() => {
+    if (turnMetrics) void queryClient.invalidateQueries({ queryKey: transcriptQueryOptions(tenantId, sessionId).queryKey });
+  }, [turnMetrics, queryClient, tenantId, sessionId]);
+
   // Keep the newest line in view without the person touching the screen.
   const bottom = useRef<HTMLDivElement>(null);
-  const spoken = voice.transcript.length + (voice.interimTranscript?.length ?? 0);
+  const spoken = earlier.length + voice.transcript.length + (voice.interimTranscript?.length ?? 0);
   useEffect(() => {
     if (spoken > 0) bottom.current?.scrollIntoView({ block: "end" });
   }, [spoken]);
@@ -214,7 +239,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
     <>
       <div className="call-status" data-status={voice.status}>
         <span className="ai-badge">AI assistant</span>
-        <span role="status">{inCall && voice.isMuted ? "Microphone muted" : STATUS_TEXT[!inCall && voice.status === "listening" ? "idle" : voice.status]}</span>
+        <span role="status">{!online ? "Offline" : inCall && voice.isMuted ? "Microphone muted" : STATUS_TEXT[!inCall && voice.status === "listening" ? "idle" : voice.status]}</span>
         {inCall && <span className="mic-live">Microphone on</span>}
       </div>
       {answer && (
@@ -238,12 +263,18 @@ function Conversation({ sessionId }: { sessionId: string }) {
       {plan && <PlanCard plan={plan} onCommand={voice.connected ? (say) => voice.sendText(say) : undefined} />}
 
       <div className="transcript" aria-live="polite" ref={transcriptBox}>
-        {voice.transcript.length === 0 && !voice.interimTranscript && (
+        {earlier.length === 0 && voice.transcript.length === 0 && !voice.interimTranscript && (
           <p className="lead">
             {inCall ? "Go ahead, tell me what you are working on." : "Start the session, then just talk. Say what you are doing and where you are stuck."}{" "}
             {!plan && 'Say "walk me through it" to get the steps on screen.'}
           </p>
         )}
+        {earlier.map((line) => (
+          <p key={line.id} className={`line ${line.role}`}>
+            <span className="who">{line.role === "user" ? "You" : "Assistant"}</span>
+            {line.text}
+          </p>
+        ))}
         {voice.transcript.map((line, i) => (
           <p key={i} className={`line ${line.role}`}>
             <span className="who">{line.role === "user" ? "You" : "Assistant"}</span>
@@ -279,7 +310,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
           The camera could not be started on this device.
         </p>
       )}
-      {voice.error && mic !== "denied" && (
+      {voice.error && mic !== "denied" && online && (
         <p className="message" role="alert">
           {aiStatus.data?.state === "daily-limit"
             ? `The AI service has reached its free daily limit, so the assistant cannot listen or answer until it resets at ${nextUtcMidnight()}. Whoever runs this app can lift the limit by upgrading its Cloudflare plan.`
@@ -288,7 +319,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
               : voice.error}
         </p>
       )}
-      {!voice.connected && (
+      {!voice.connected && online && (
         <p className="message" role="status">
           <span className="spinner" />
           Connecting…
@@ -302,7 +333,8 @@ function Conversation({ sessionId }: { sessionId: string }) {
         </button>
       )}
 
-      <form className="type-instead" onSubmit={sendTyped}>
+      {/* With no connection there is nobody to talk or type to: only what is saved is shown. */}
+      {online && <form className="type-instead" onSubmit={sendTyped}>
         <label htmlFor="typed-message" className="visually-hidden">
           Type a message instead of speaking
         </label>
@@ -318,9 +350,9 @@ function Conversation({ sessionId }: { sessionId: string }) {
         <button type="submit" className="button secondary" disabled={!voice.connected || !typed.trim()}>
           Send
         </button>
-      </form>
+      </form>}
 
-      <div className="call-controls">
+      {(online || inCall) && <div className="call-controls">
         {inCall ? (
           <>
             <button type="button" className="button secondary" aria-pressed={voice.isMuted} onClick={voice.toggleMute}>
@@ -337,7 +369,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
             Start talking
           </button>
         )}
-      </div>
+      </div>}
     </>
   );
 }

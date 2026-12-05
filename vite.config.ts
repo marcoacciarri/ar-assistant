@@ -19,6 +19,8 @@ const DEPLOY_LOCAL = "deploy.local.json";
 const deployLocal: DeployLocal = existsSync(DEPLOY_LOCAL) ? JSON.parse(readFileSync(DEPLOY_LOCAL, "utf8")) : {};
 
 export default defineConfig(({ command }) => ({
+  // Changes with every build: the app's saved offline copy is only read by the build that wrote it.
+  define: { "import.meta.env.BUILD_ID": JSON.stringify(Date.now().toString(36)) },
   plugins: [
     react(),
     cloudflare({

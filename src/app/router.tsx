@@ -1,6 +1,7 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { useOnline } from "../shared/hooks/useOnline";
 import { AccountPage, useAuth } from "../features/auth";
 import { ConsentSettings } from "../features/consent";
 import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
@@ -10,7 +11,15 @@ const LivePage = lazy(() => import("../features/live-session").then((m) => ({ de
 const HistoryPage = lazy(() => import("../features/sessions-history").then((m) => ({ default: m.HistoryPage })));
 
 function Shell() {
-  const { signOut } = useAuth();
+  const { signOut, tenantId } = useAuth();
+  const online = useOnline();
+  // Load the list of sessions in the background on every start with a connection, so
+  // the History screen opens later with no signal even if it was not visited this time.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!online) return;
+    void import("../features/sessions-history").then((m) => queryClient.prefetchQuery(m.workSessionsQueryOptions(tenantId)));
+  }, [online, queryClient, tenantId]);
   return (
     <>
       <header className="top-bar">
@@ -22,6 +31,11 @@ function Shell() {
           Sign out
         </button>
       </header>
+      {!online && (
+        <p className="offline-bar" role="status">
+          You are offline. Saved sessions can be read; the assistant needs a connection to listen and answer.
+        </p>
+      )}
       <main className="screen">
         <Suspense fallback={<p className="status">Loading…</p>}>
           <Outlet />
