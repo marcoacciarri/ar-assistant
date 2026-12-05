@@ -59,6 +59,17 @@ export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boo
       };
     console.error = tap("error");
     console.warn = tap("warn");
+    // The voice library's own timeline ("[voice:client] playback.started" and the like):
+    // event names and numbers only, never what was said.
+    const originalInfo = console.info;
+    console.info = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].startsWith("[voice:")) {
+        const { timestamp: _timestamp, ...data } = (args[1] ?? {}) as Record<string, unknown>;
+        record("voice", `${args[0].slice(7)} ${Object.keys(data).length ? clip(data) : ""}`.trim());
+        return;
+      }
+      originalInfo(...args);
+    };
     const onError = (e: ErrorEvent) => record("window.error", e.message);
     const onRejection = (e: PromiseRejectionEvent) => record("unhandled", e.reason instanceof Error ? `${e.reason.name}: ${e.reason.message}` : clip(e.reason));
     const onVisibility = () => record("visibility", document.visibilityState);
@@ -73,6 +84,7 @@ export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boo
       if (OriginalAudioContext) window.AudioContext = OriginalAudioContext;
       console.error = original.error;
       console.warn = original.warn;
+      console.info = originalInfo;
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
       document.removeEventListener("visibilitychange", onVisibility);

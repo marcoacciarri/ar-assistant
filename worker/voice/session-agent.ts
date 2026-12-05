@@ -5,7 +5,9 @@ import { TenantDb } from "../db/tenant-db";
 import { SYSTEM_PROMPT, voiceModel } from "./model";
 
 /** Keeps the last 20 lines as context for the model; the full text lives in D1. */
-const VoiceAgent = withVoice(Agent, { historyLimit: 20 });
+// browserConsole makes the library report its own content-free events (audio received,
+// playback started/stopped, interruptions) to the page, where useVoiceDiagnostics records them.
+const VoiceAgent = withVoice(Agent, { historyLimit: 20, diagnostics: { browserConsole: true } });
 
 type Owner = { tenantId: string; userId: string; sessionId: string };
 

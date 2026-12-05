@@ -12,7 +12,7 @@
 import { chromium } from "@playwright/test";
 const [base, wav] = process.argv.slice(2);
 if (!base || !wav) throw new Error("Usage: node scripts/voice-check.mjs <base-url> <question.wav>");
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=${wav}", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required"] });
 const ctx = await browser.newContext({ permissions: ["microphone"] });
 const page = await ctx.newPage();
 const logs = [];
