@@ -73,6 +73,8 @@ app.get("/work-sessions/:id", async (c) => {
   return session ? c.json(session) : c.json({ error: "not found" }, 404);
 });
 
+app.get("/work-sessions/:id/plan", async (c) => c.json(await c.get("tenantDb").getPlan(c.req.param("id"))));
+
 app.get("/work-sessions/:id/transcript", async (c) => c.json(await c.get("tenantDb").listTranscript(c.req.param("id"))));
 
 /**

@@ -1,16 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
-import { aiStatusSchema, answeredByMessageSchema, frameRequestMessageSchema } from "../../../contracts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  aiStatusSchema,
+  answeredByMessageSchema,
+  cameraRequestMessageSchema,
+  endRequestMessageSchema,
+  frameRequestMessageSchema,
+  planMessageSchema,
+} from "../../../contracts";
 import { api } from "../../shared/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { installDirectPlayback } from "./directPlayback";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
 import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/icons";
 import { useAuth } from "../auth";
 import { CameraConsent, useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
-import { workSessionQueryOptions } from "../sessions-history";
+import { planQueryOptions, workSessionQueryOptions } from "../sessions-history";
+import { PlanCard } from "./PlanCard";
 import { useCamera } from "./useCamera";
 import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
 
@@ -61,6 +69,9 @@ installDirectPlayback();
 
 /** Mounted only once consent is on record, so no connection is even attempted before that. */
 function Conversation({ sessionId }: { sessionId: string }) {
+  const { tenantId } = useAuth();
+  const queryClient = useQueryClient();
+  const plan = useQuery(planQueryOptions(tenantId, sessionId)).data ?? null;
   const { mic, refreshMic } = useMediaDevices();
   const voice = useVoiceAgent({
     agent: "SessionAgent",
@@ -98,16 +109,43 @@ function Conversation({ sessionId }: { sessionId: string }) {
     setLastSeenMessage(lastCustomMessage);
     const answered = answeredByMessageSchema.safeParse(lastCustomMessage);
     if (answered.success) setAnswer({ model: modelLabel(answered.data.model), saw: answered.data.saw ?? false });
+    // "Camera on", said aloud, before the camera has been agreed to: ask first.
+    const wanted = cameraRequestMessageSchema.safeParse(lastCustomMessage);
+    if (wanted.success && wanted.data.on && !cameraAi) setAskingCameraConsent(true);
   }
-  const { takePhoto } = camera;
-  const answeredRequest = useRef<string | null>(null);
+  const { takePhoto, start: startCamera, stop: stopCamera } = camera;
+  const { endCall } = voice;
+  const handledMessage = useRef<unknown>(null);
   useEffect(() => {
-    const request = frameRequestMessageSchema.safeParse(lastCustomMessage);
-    // Each request is answered exactly once, even if the camera changes state afterwards.
-    if (!request.success || answeredRequest.current === request.data.id) return;
-    answeredRequest.current = request.data.id;
-    sendJSON({ type: "frame", id: request.data.id, jpeg: cameraOn ? takePhoto() : null });
-  }, [lastCustomMessage, cameraOn, takePhoto, sendJSON]);
+    // Each message is acted on exactly once, even if the camera changes state afterwards.
+    if (handledMessage.current === lastCustomMessage) return;
+    handledMessage.current = lastCustomMessage;
+
+    const frame = frameRequestMessageSchema.safeParse(lastCustomMessage);
+    if (frame.success) return sendJSON({ type: "frame", id: frame.data.id, jpeg: cameraOn ? takePhoto() : null });
+
+    // The plan was made or moved by voice: the step card follows.
+    const planned = planMessageSchema.safeParse(lastCustomMessage);
+    if (planned.success) return void queryClient.setQueryData(planQueryOptions(tenantId, sessionId).queryKey, planned.data.plan);
+
+    // "Camera on" / "camera off", said aloud.
+    const cameraRequest = cameraRequestMessageSchema.safeParse(lastCustomMessage);
+    if (cameraRequest.success) {
+      if (!cameraRequest.data.on) stopCamera();
+      else if (cameraAi) void startCamera();
+      return;
+    }
+
+    // "End session", said aloud: let the goodbye be heard first.
+    if (endRequestMessageSchema.safeParse(lastCustomMessage).success) {
+      const timer = setTimeout(() => {
+        endCall();
+        stopCamera();
+        setStarted(false);
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [lastCustomMessage, cameraOn, cameraAi, takePhoto, startCamera, stopCamera, endCall, sendJSON, queryClient, tenantId, sessionId]);
 
   const turnCameraOn = () => {
     if (cameraAi) void camera.start();
@@ -129,9 +167,15 @@ function Conversation({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (spoken > 0) bottom.current?.scrollIntoView({ block: "end" });
   }, [spoken]);
+  // The step card and the camera shrink the conversation box: keep the newest line in view then too.
+  const transcriptBox = useCallback((box: HTMLDivElement | null) => {
+    if (!box || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => bottom.current?.scrollIntoView({ block: "end" }));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
 
   // Leaving the screen ends the session: the microphone must never stay on unseen.
-  const { endCall } = voice;
   useEffect(() => endCall, [endCall]);
 
   // Typing is the fallback for a noisy room, or for anyone who cannot or would rather not speak.
@@ -191,10 +235,13 @@ function Conversation({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
-      <div className="transcript" aria-live="polite">
+      {plan && <PlanCard plan={plan} onCommand={voice.connected ? (say) => voice.sendText(say) : undefined} />}
+
+      <div className="transcript" aria-live="polite" ref={transcriptBox}>
         {voice.transcript.length === 0 && !voice.interimTranscript && (
           <p className="lead">
-            {inCall ? "Go ahead, tell me what you are working on." : "Start the session, then just talk. Say what you are doing and where you are stuck."}
+            {inCall ? "Go ahead, tell me what you are working on." : "Start the session, then just talk. Say what you are doing and where you are stuck."}{" "}
+            {!plan && 'Say "walk me through it" to get the steps on screen.'}
           </p>
         )}
         {voice.transcript.map((line, i) => (

@@ -103,3 +103,22 @@ export const frameMessageSchema = z.object({
 });
 /** Sent after each answer: which model answered, and whether it was given a picture. */
 export const answeredByMessageSchema = z.object({ type: z.literal("answered_by"), model: z.string(), saw: z.boolean().optional() });
+
+/** The step-by-step plan for a work session, and where the person is in it. */
+export const planSchema = z.object({
+  title: z.string(),
+  steps: z.array(z.string()).min(1).max(12),
+  /** 0-based index of the current step. */
+  current: z.number().int().min(0),
+  /** True once the last step has been finished. */
+  done: z.boolean(),
+});
+export type Plan = z.infer<typeof planSchema>;
+export const planResponseSchema = planSchema.nullable();
+
+/** Server to page, on the live voice connection: the plan changed (null: there is none). */
+export const planMessageSchema = z.object({ type: z.literal("plan"), plan: planSchema.nullable() });
+/** Server to page: the person asked by voice for the camera to be switched on or off. */
+export const cameraRequestMessageSchema = z.object({ type: z.literal("camera_request"), on: z.boolean() });
+/** Server to page: the person asked by voice to end the session. */
+export const endRequestMessageSchema = z.object({ type: z.literal("end_request") });

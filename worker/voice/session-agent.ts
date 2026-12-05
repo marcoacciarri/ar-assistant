@@ -1,9 +1,11 @@
 import { Agent, type Connection, type ConnectionContext } from "agents";
 import { withVoice, WorkersAIFluxSTT, WorkersAITTS, type VoiceTurnContext } from "agents/voice";
-import { streamText } from "ai";
-import { CAMERA_AI_CONSENT_VERSION, cameraStateMessageSchema, frameMessageSchema } from "../../contracts";
+import { generateText, Output, streamText, type ModelMessage } from "ai";
+import { z } from "zod";
+import { CAMERA_AI_CONSENT_VERSION, cameraStateMessageSchema, frameMessageSchema, type Plan } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
-import { systemPrompt, voiceModel } from "./model";
+import { parseVoiceCommand, speakStep, type VoiceCommand } from "./commands";
+import { PLANNER_PROMPT, planPrompt, systemPrompt, voiceModel } from "./model";
 
 /** Keeps the last 20 lines as context for the model; the full text lives in D1. */
 // browserConsole makes the library report its own content-free events (audio received,
@@ -22,6 +24,13 @@ function ownerFromName(name: string): Owner {
 }
 
 type VoiceEnv = Cloudflare.Env & { VOICE_MODEL?: string };
+
+/** What the planning call must return. jobKnown false means "nothing to plan": ask the person instead. */
+const plannedJobSchema = z.object({
+  jobKnown: z.boolean().describe("false if the conversation does not say what job to plan"),
+  title: z.string().describe("Short name of the job, a few words"),
+  steps: z.array(z.string()).describe("The steps in order, one short spoken sentence each; empty if jobKnown is false"),
+});
 
 /** How long a question waits for the page's picture before it is answered without one. */
 const FRAME_WAIT_MS = 1500;
@@ -143,10 +152,119 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     await this.destroy();
   }
 
+  /** Tell the person's screen what the plan is now, so the step card follows the voice. */
+  private showPlan(connection: Connection, plan: Plan | null) {
+    connection.send(JSON.stringify({ type: "plan", plan }));
+  }
+
+  /**
+   * Acts on a spoken command without the AI model and returns what to say back.
+   * `plan` is non-null for every step command (the recogniser only returns them then).
+   */
+  private async runCommand(command: Exclude<VoiceCommand, { kind: "make-plan" }>, plan: Plan | null, connection: Connection): Promise<string> {
+    const db = this.tenantDb;
+    const { sessionId } = this.owner;
+    if (command.kind === "camera") {
+      connection.send(JSON.stringify({ type: "camera_request", on: command.on }));
+      return command.on ? "Turning the camera on." : "Camera off.";
+    }
+    if (command.kind === "end-session") {
+      connection.send(JSON.stringify({ type: "end_request" }));
+      return "Ending the session. Goodbye.";
+    }
+    if (!plan) return "There are no steps yet. Ask me to walk you through the job.";
+    if (command.kind === "drop-plan") {
+      await db.deletePlan(sessionId);
+      this.showPlan(connection, null);
+      return "Okay, I have cleared the steps.";
+    }
+
+    const last = plan.steps.length - 1;
+    const moveTo = async (current: number, done = false) => {
+      await db.setPlanProgress(sessionId, current, done);
+      this.showPlan(connection, { ...plan, current, done });
+    };
+    switch (command.kind) {
+      case "next":
+        if (plan.done) return "You have finished all the steps. Say start over to go through them again.";
+        if (plan.current >= last) {
+          await moveTo(last, true);
+          return "That was the last step. All done.";
+        }
+        await moveTo(plan.current + 1);
+        return speakStep(plan, plan.current + 1);
+      case "back": {
+        const target = plan.done ? last : Math.max(0, plan.current - 1);
+        await moveTo(target);
+        return (plan.current === 0 && !plan.done ? "You are on the first step. " : "") + speakStep(plan, target);
+      }
+      case "repeat":
+        return plan.done ? "You have finished all the steps. Say start over to go through them again." : speakStep(plan, plan.current);
+      case "go-to":
+        await moveTo(command.step);
+        return speakStep(plan, command.step);
+      case "restart":
+        await moveTo(0);
+        return speakStep(plan, 0);
+    }
+  }
+
+  /**
+   * Writes a step-by-step plan from the conversation, saves it, shows it, and reads
+   * out step one. Speech starts at once with a short line, because writing the plan
+   * takes the model a few seconds.
+   */
+  private async *makePlan(messages: ModelMessage[], context: VoiceTurnContext, modelProvider: string): AsyncGenerator<string> {
+    const db = this.tenantDb;
+    const { sessionId } = this.owner;
+    const opening = "Okay, let me lay out the steps. ";
+    yield opening;
+    let rest: string;
+    try {
+      const { output } = await generateText({
+        model: voiceModel(this.env.AI, modelProvider, this.env.VOICE_MODEL),
+        system: PLANNER_PROMPT,
+        messages,
+        output: Output.object({ schema: plannedJobSchema }),
+        maxOutputTokens: 600,
+        abortSignal: context.signal,
+      });
+      const steps = output.steps.map((step) => step.trim().slice(0, 240)).filter(Boolean).slice(0, 12);
+      if (!output.jobKnown || steps.length < 2) {
+        rest = "I am not sure which job you mean. Tell me what you are doing, then ask me to walk you through it.";
+      } else {
+        const title = output.title.trim().slice(0, 120) || "Steps";
+        await db.savePlan(sessionId, title, steps);
+        const plan: Plan = { title, steps, current: 0, done: false };
+        this.showPlan(context.connection, plan);
+        rest = `There are ${steps.length} steps, now on your screen. Say next when you have done one. ${speakStep(plan, 0)}`;
+      }
+    } catch (error) {
+      if (context.signal.aborted) return;
+      console.error(JSON.stringify({ event: "voice.plan_error", message: String(error).slice(0, 200) }));
+      rest = "Sorry, I could not put the steps together. Please ask me again.";
+    }
+    this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "assistant", opening + rest));
+    yield rest;
+  }
+
   async onTurn(transcript: string, context: VoiceTurnContext) {
     const startedAt = Date.now();
     let firstTextAt = 0;
     const db = this.tenantDb;
+    const { sessionId } = this.owner;
+    this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "user", transcript));
+
+    // Spoken commands ("next", "camera on") are acted on directly: instant, and never misheard by a model.
+    const plan = await db.getPlan(sessionId);
+    const command = parseVoiceCommand(transcript, plan);
+    if (command && command.kind !== "make-plan") {
+      const reply = await this.runCommand(command, plan, context.connection);
+      console.log(JSON.stringify({ event: "voice.turn", model: "command", command: command.kind, totalMs: Date.now() - startedAt }));
+      this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "assistant", reply));
+      return reply;
+    }
+
     // Sight needs the camera on, the person's separate OK for it, and a picture arriving in time.
     const wantsPicture = this.cameraOn.has(context.connection.id);
     const [settings, cameraConsent, picture] = await Promise.all([
@@ -156,23 +274,29 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     ]);
     const photo = cameraConsent === CAMERA_AI_CONSENT_VERSION ? picture : null;
     const pictureMs = Date.now() - startedAt;
-    this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "user", transcript));
+    const modelProvider = settings?.modelProvider ?? "claude";
+    const messages: ModelMessage[] = [
+      ...context.messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+      {
+        role: "user" as const,
+        content: photo
+          ? [
+              { type: "text" as const, text: transcript },
+              { type: "image" as const, image: photo, mediaType: "image/jpeg" },
+            ]
+          : transcript,
+      },
+    ];
+
+    if (command) {
+      console.log(JSON.stringify({ event: "voice.turn", model: "planner", photoBytes: photo?.byteLength ?? 0 }));
+      return this.makePlan(messages, context, modelProvider);
+    }
 
     const result = streamText({
-      model: voiceModel(this.env.AI, settings?.modelProvider ?? "claude", this.env.VOICE_MODEL),
-      system: systemPrompt(photo !== null),
-      messages: [
-        ...context.messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-        {
-          role: "user" as const,
-          content: photo
-            ? [
-                { type: "text" as const, text: transcript },
-                { type: "image" as const, image: photo, mediaType: "image/jpeg" },
-              ]
-            : transcript,
-        },
-      ],
+      model: voiceModel(this.env.AI, modelProvider, this.env.VOICE_MODEL),
+      system: systemPrompt(photo !== null) + planPrompt(plan),
+      messages,
       maxOutputTokens: 300,
       abortSignal: context.signal,
       onError: ({ error }) => console.error(JSON.stringify({ event: "voice.model_error", message: String(error) })),
@@ -196,7 +320,7 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
         );
         // Tell the person's screen too, so it never claims one model while another answers.
         context.connection.send(JSON.stringify({ type: "answered_by", model, saw: photo !== null }));
-        if (text.trim()) this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "assistant", text));
+        if (text.trim()) this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "assistant", text));
       },
     });
     return result.textStream;

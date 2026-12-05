@@ -450,9 +450,79 @@ h2 {
   object-fit: cover;
 }
 /* With the camera showing, the conversation gives up room so the buttons stay on screen. */
-.camera-view ~ .transcript {
+.camera-view ~ .transcript,
+.plan-card ~ .transcript {
   flex-basis: 5rem;
   min-height: 5rem;
+}
+/* Step-by-step mode: the step you are on, readable from arm's length. */
+.plan-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+}
+.plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+.plan-count {
+  flex: 0 0 auto;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--accent);
+}
+.plan-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+.plan-card progress {
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
+  accent-color: var(--accent);
+}
+.plan-card progress::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 2px;
+}
+.plan-card progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 2px;
+}
+.plan-step {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.plan-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+.plan-buttons .button {
+  flex: 1 1 0;
+  min-height: 48px;
+}
+/* Camera and steps together leave no room for the conversation: the step is what matters. */
+.camera-view:has(~ .plan-card) video {
+  height: clamp(7rem, 18vh, 11rem);
+}
+.camera-view ~ .plan-card ~ .transcript,
+.note:has(~ .camera-view ~ .plan-card) {
+  display: none;
 }
 .camera-live {
   position: absolute;

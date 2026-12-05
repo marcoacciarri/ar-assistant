@@ -1,4 +1,4 @@
-import type { ConsentKind, TranscriptEntry, VoiceDiagnostics, WorkSession } from "../../contracts";
+import type { ConsentKind, Plan, TranscriptEntry, VoiceDiagnostics, WorkSession } from "../../contracts";
 
 const DAY_MS = 86_400_000;
 
@@ -142,6 +142,55 @@ export class TenantDb {
       .bind(sessionId, this.tenantId, this.tenantId, this.userId)
       .all<{ id: string; role: TranscriptEntry["role"]; text: string; created_at: number }>();
     return results.map((r) => ({ id: r.id, role: r.role, text: r.text, createdAt: r.created_at }));
+  }
+
+  /** The work session's step-by-step plan, or null. Only the session's owner can read it. */
+  async getPlan(sessionId: string): Promise<Plan | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT p.title, p.steps, p.current_step, p.done FROM session_plans p
+         JOIN work_sessions s ON s.id = p.session_id
+         WHERE p.session_id = ? AND p.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ?`,
+      )
+      .bind(sessionId, this.tenantId, this.tenantId, this.userId)
+      .first<{ title: string; steps: string; current_step: number; done: number }>();
+    if (!row) return null;
+    return { title: row.title, steps: JSON.parse(row.steps) as string[], current: row.current_step, done: row.done === 1 };
+  }
+
+  /** Saves a new plan (replacing any earlier one), starting at step one. Does nothing if the session is not this person's. */
+  async savePlan(sessionId: string, title: string, steps: string[], now = Date.now()): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO session_plans (session_id, tenant_id, title, steps, current_step, done, updated_at)
+         SELECT id, tenant_id, ?, ?, 0, 0, ? FROM work_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?
+         ON CONFLICT (session_id) DO UPDATE SET title = excluded.title, steps = excluded.steps, current_step = 0, done = 0, updated_at = excluded.updated_at`,
+      )
+      .bind(title, JSON.stringify(steps), now, sessionId, this.tenantId, this.userId)
+      .run();
+  }
+
+  /** Moves to a step, or marks the plan finished. Does nothing if the session is not this person's. */
+  async setPlanProgress(sessionId: string, current: number, done: boolean, now = Date.now()): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE session_plans SET current_step = ?, done = ?, updated_at = ?
+         WHERE session_id = ? AND tenant_id = ?
+           AND session_id IN (SELECT id FROM work_sessions WHERE tenant_id = ? AND user_id = ?)`,
+      )
+      .bind(current, done ? 1 : 0, now, sessionId, this.tenantId, this.tenantId, this.userId)
+      .run();
+  }
+
+  /** Removes the plan. Does nothing if the session is not this person's. */
+  async deletePlan(sessionId: string): Promise<void> {
+    await this.db
+      .prepare(
+        `DELETE FROM session_plans WHERE session_id = ? AND tenant_id = ?
+           AND session_id IN (SELECT id FROM work_sessions WHERE tenant_id = ? AND user_id = ?)`,
+      )
+      .bind(sessionId, this.tenantId, this.tenantId, this.userId)
+      .run();
   }
 
   /** Stores technical voice events. Does nothing if the work session is not this person's. */

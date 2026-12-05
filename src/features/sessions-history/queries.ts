@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { workSessionListSchema, workSessionSchema, type CreateWorkSession } from "../../../contracts";
+import { planResponseSchema, workSessionListSchema, workSessionSchema, type CreateWorkSession } from "../../../contracts";
 import { api } from "../../shared/lib/api";
 
 // Keys start with the tenant so one tenant's cached data can never be shown to another.
@@ -19,6 +19,13 @@ export const workSessionQueryOptions = (tenantId: string, id: string) =>
     queryKey: keys.one(tenantId, id),
     queryFn: () => api(`/work-sessions/${encodeURIComponent(id)}`, workSessionSchema),
     retry: false,
+  });
+
+/** The session's step-by-step plan (null when there is none). The live voice connection pushes changes into this. */
+export const planQueryOptions = (tenantId: string, id: string) =>
+  queryOptions({
+    queryKey: [...keys.one(tenantId, id), "plan"] as const,
+    queryFn: () => api(`/work-sessions/${encodeURIComponent(id)}/plan`, planResponseSchema),
   });
 
 export function useCreateWorkSession(tenantId: string) {
