@@ -3,6 +3,7 @@ import { aiStatusSchema } from "../../../contracts";
 import { api } from "../../shared/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
+import { installDirectPlayback } from "./directPlayback";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
 import { MicIcon, MicOffIcon } from "../../shared/ui/icons";
@@ -58,6 +59,8 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
     </>
   );
 }
+
+installDirectPlayback();
 
 /** Mounted only once consent is on record, so no connection is even attempted before that. */
 function Conversation({ sessionId }: { sessionId: string }) {
