@@ -10,14 +10,18 @@
 //
 // Healthy output shows "transcript" lines with the spoken words and no console errors.
 import { chromium } from "@playwright/test";
-const [base, wav] = process.argv.slice(2);
-if (!base || !wav) throw new Error("Usage: node scripts/voice-check.mjs <base-url> <question.wav>");
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required"] });
-const ctx = await browser.newContext({ permissions: ["microphone"] });
+//
+// To check the camera too, give a third argument: a .y4m or .mjpeg file Chrome plays as
+// the camera (ffmpeg -loop 1 -i photo.jpg -t 1 -pix_fmt yuv420p photo.y4m). Start the
+// recorded question with a few seconds of silence so the camera is on before it is asked.
+const [base, wav, video] = process.argv.slice(2);
+if (!base || !wav) throw new Error("Usage: node scripts/voice-check.mjs <base-url> <question.wav> [camera.y4m]");
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, "--autoplay-policy=no-user-gesture-required", ...(video ? [`--use-file-for-fake-video-capture=${video}`] : [])] });
+const ctx = await browser.newContext({ permissions: video ? ["microphone", "camera"] : ["microphone"] });
 const page = await ctx.newPage();
 const logs = [];
 page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") logs.push(m.type() + ": " + m.text().slice(0, 260)); });
-page.on("websocket", (ws) => ws.on("framereceived", (f) => { if (typeof f.payload === "string" && /"type":"(error|transcript"|status)/.test(f.payload)) logs.push("<= " + f.payload.slice(0, 160)); }));
+page.on("websocket", (ws) => ws.on("framereceived", (f) => { if (typeof f.payload === "string" && /"type":"(error|transcript"|status|frame_request|answered_by)/.test(f.payload)) logs.push("<= " + f.payload.slice(0, 160)); }));
 await page.goto(base + "/");
 await page.waitForSelector("h1");
 const id = await page.evaluate(async () => {
@@ -26,7 +30,12 @@ const id = await page.evaluate(async () => {
 });
 await page.goto(base + "/session/" + id);
 await page.getByRole("button", { name: "Start talking" }).click();
-await page.waitForTimeout(14000);
-console.log(logs.slice(0, 14).join("\n"));
+if (video) {
+  await page.getByRole("button", { name: /camera/i }).click();
+  await page.getByRole("button", { name: "I agree" }).click();
+  await page.getByText("Camera on").waitFor();
+}
+await page.waitForTimeout(video ? 20000 : 14000);
+console.log(logs.slice(0, 20).join("\n"));
 console.log("--- PAGE: " + (await page.locator("main").innerText()).replace(/\n+/g, " | ").slice(0, 500));
 await browser.close();

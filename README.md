@@ -14,8 +14,8 @@ Early. You can talk to the assistant and it answers out loud; it cannot see yet.
 |---|---|---|
 | 1 | Accounts with passkeys and email recovery, private workspaces, work-session history, tests, CI | Done |
 | 2 | Live voice, consent, install to home screen, keep screen awake | Done |
-| 3 | Camera: the assistant sees what you see | Next |
-| 4 | Hands-free polish, step-by-step mode | Planned |
+| 3 | Camera: one photo goes with each question, with its own consent; nothing is saved | Done |
+| 4 | Hands-free polish, step-by-step mode | Next |
 | 5 | Consent, data export and deletion, retention jobs | Planned |
 | 6 | Offline mode with an on-device model | Planned |
 | 7 | Your own manuals as knowledge, then AR glasses | Planned |

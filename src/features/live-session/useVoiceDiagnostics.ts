@@ -19,7 +19,7 @@ const clip = (value: unknown) => (typeof value === "string" ? value : JSON.strin
  * it to the server, so that "it does not work on my phone" can be diagnosed: which
  * browser, did the microphone start, is it picking up sound, what error appeared.
  */
-export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boolean) {
+export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boolean, camera: string) {
   const queue = useRef<DiagnosticEvent[]>([]);
   const peak = useRef(0);
   const record = useCallback((kind: string, detail: unknown = "") => {
@@ -102,6 +102,9 @@ export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boo
   useEffect(() => {
     record("in-call", String(inCall));
   }, [record, inCall]);
+  useEffect(() => {
+    record("camera", camera);
+  }, [record, camera]);
   useEffect(() => {
     record("muted", String(voice.isMuted));
   }, [record, voice.isMuted]);

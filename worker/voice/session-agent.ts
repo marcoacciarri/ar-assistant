@@ -1,8 +1,9 @@
 import { Agent, type Connection, type ConnectionContext } from "agents";
 import { withVoice, WorkersAIFluxSTT, WorkersAITTS, type VoiceTurnContext } from "agents/voice";
 import { streamText } from "ai";
+import { CAMERA_AI_CONSENT_VERSION, cameraStateMessageSchema, frameMessageSchema } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
-import { SYSTEM_PROMPT, voiceModel } from "./model";
+import { systemPrompt, voiceModel } from "./model";
 
 /** Keeps the last 20 lines as context for the model; the full text lives in D1. */
 // browserConsole makes the library report its own content-free events (audio received,
@@ -21,6 +22,20 @@ function ownerFromName(name: string): Owner {
 }
 
 type VoiceEnv = Cloudflare.Env & { VOICE_MODEL?: string };
+
+/** How long a question waits for the page's picture before it is answered without one. */
+const FRAME_WAIT_MS = 1500;
+
+/** Base64 from the page → bytes, only if it really is a JPEG (starts FF D8 FF). */
+function decodeJpeg(base64: string | null): Uint8Array | null {
+  if (!base64) return null;
+  try {
+    const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? bytes : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The live conversation for one work session: hears the person (speech to text),
@@ -59,6 +74,54 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     await super.onConnect(connection, ctx);
   }
 
+  /** Connections whose page says its camera is on. In memory only; the page repeats it on reconnect. */
+  private cameraOn = new Set<string>();
+  /** Questions waiting for the page to send a picture, by request id. */
+  private frameWaiters = new Map<string, (jpeg: Uint8Array | null) => void>();
+
+  /** Camera messages from the page. Everything voice-related is handled by the library before this. */
+  onMessage(connection: Connection, message: unknown) {
+    if (typeof message !== "string") return;
+    let data: unknown;
+    try {
+      data = JSON.parse(message);
+    } catch {
+      return;
+    }
+    const camera = cameraStateMessageSchema.safeParse(data);
+    if (camera.success) {
+      if (camera.data.on) this.cameraOn.add(connection.id);
+      else this.cameraOn.delete(connection.id);
+      return;
+    }
+    const frame = frameMessageSchema.safeParse(data);
+    if (frame.success) this.frameWaiters.get(`${connection.id}:${frame.data.id}`)?.(decodeJpeg(frame.data.jpeg));
+  }
+
+  onClose(connection: Connection) {
+    this.cameraOn.delete(connection.id);
+  }
+
+  /**
+   * Ask the page for one picture of what the camera sees right now. The picture lives
+   * only in memory for this one answer: it is not saved, logged or kept for the next turn.
+   * A page that does not answer in time simply gets an answer without sight.
+   */
+  private takePicture(connection: Connection): Promise<Uint8Array | null> {
+    const id = crypto.randomUUID();
+    const key = `${connection.id}:${id}`;
+    return new Promise((resolve) => {
+      const done = (jpeg: Uint8Array | null) => {
+        clearTimeout(timer);
+        this.frameWaiters.delete(key);
+        resolve(jpeg);
+      };
+      const timer = setTimeout(() => done(null), FRAME_WAIT_MS);
+      this.frameWaiters.set(key, done);
+      connection.send(JSON.stringify({ type: "frame_request", id }));
+    });
+  }
+
   /** The Worker has already checked login and ownership; re-check consent and expiry here. */
   async beforeCallStart(_connection: Connection) {
     const [consent, session] = await Promise.all([
@@ -84,15 +147,31 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     const startedAt = Date.now();
     let firstTextAt = 0;
     const db = this.tenantDb;
-    const settings = await db.settings();
+    // Sight needs the camera on, the person's separate OK for it, and a picture arriving in time.
+    const wantsPicture = this.cameraOn.has(context.connection.id);
+    const [settings, cameraConsent, picture] = await Promise.all([
+      db.settings(),
+      wantsPicture ? db.consentVersion("camera-ai") : null,
+      wantsPicture ? this.takePicture(context.connection) : null,
+    ]);
+    const photo = cameraConsent === CAMERA_AI_CONSENT_VERSION ? picture : null;
+    const pictureMs = Date.now() - startedAt;
     this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "user", transcript));
 
     const result = streamText({
       model: voiceModel(this.env.AI, settings?.modelProvider ?? "claude", this.env.VOICE_MODEL),
-      system: SYSTEM_PROMPT,
+      system: systemPrompt(photo !== null),
       messages: [
         ...context.messages.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-        { role: "user" as const, content: transcript },
+        {
+          role: "user" as const,
+          content: photo
+            ? [
+                { type: "text" as const, text: transcript },
+                { type: "image" as const, image: photo, mediaType: "image/jpeg" },
+              ]
+            : transcript,
+        },
       ],
       maxOutputTokens: 300,
       abortSignal: context.signal,
@@ -105,10 +184,18 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
         const model = String(providerMetadata?.cloudflare?.model ?? "unknown");
         // Timings, never content: how long until the model's first word, and in total.
         console.log(
-          JSON.stringify({ event: "voice.turn", model, firstTextMs: firstTextAt - startedAt, totalMs: Date.now() - startedAt }),
+          JSON.stringify({
+            event: "voice.turn",
+            model,
+            firstTextMs: firstTextAt - startedAt,
+            totalMs: Date.now() - startedAt,
+            // Whether a picture went with the question, how big, and how long fetching it took. Never the picture.
+            photoBytes: photo?.byteLength ?? 0,
+            ...(wantsPicture ? { pictureMs } : {}),
+          }),
         );
         // Tell the person's screen too, so it never claims one model while another answers.
-        context.connection.send(JSON.stringify({ type: "answered_by", model }));
+        context.connection.send(JSON.stringify({ type: "answered_by", model, saw: photo !== null }));
         if (text.trim()) this.ctx.waitUntil(db.addTranscriptEntry(this.owner.sessionId, "assistant", text));
       },
     });

@@ -1,7 +1,9 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { frameMessageSchema } from "../contracts";
 import { TenantDb } from "../worker/db/tenant-db";
+import { systemPrompt } from "../worker/voice/model";
 import app from "../worker/index";
 
 const LOCAL = "http://localhost";
@@ -39,7 +41,7 @@ describe("consent record", () => {
   it("asks again when the wording changes: an older version does not count", async () => {
     await call("/api/me"); // creates the local development user's workspace
     await new TenantDb(env.DB, "dev-tenant", "dev-user").grantConsent("voice-ai", 0);
-    expect(await (await call("/api/consent")).json()).toEqual({ voiceAi: false });
+    expect(await (await call("/api/consent")).json()).toEqual({ voiceAi: false, cameraAi: false });
   });
 });
 
@@ -74,19 +76,26 @@ describe("live voice connection", () => {
     });
     const { id } = (await created.json()) as { id: string };
     expect((await call(`/agents/session-agent/${id}`)).status).toBe(403);
-    expect(await (await call("/api/consent")).json()).toEqual({ voiceAi: false });
+    expect(await (await call("/api/consent")).json()).toEqual({ voiceAi: false, cameraAi: false });
 
-    expect(await (await call("/api/consent/voice-ai", { method: "PUT" })).json()).toEqual({ voiceAi: true });
+    expect(await (await call("/api/consent/voice-ai", { method: "PUT" })).json()).toEqual({ voiceAi: true, cameraAi: false });
     // With consent the request reaches the session's Durable Object (which wants a WebSocket).
     expect((await call(`/agents/session-agent/${id}`)).status).not.toBe(403);
 
-    expect(await (await call("/api/consent/voice-ai", { method: "DELETE" })).json()).toEqual({ voiceAi: false });
+    expect(await (await call("/api/consent/voice-ai", { method: "DELETE" })).json()).toEqual({ voiceAi: false, cameraAi: false });
     expect((await call(`/agents/session-agent/${id}`)).status).toBe(403);
   });
 
   it("is refused when another website tries to open it", async () => {
     const res = await call("/agents/session-agent/anything", { headers: { Origin: "https://evil.example" } });
     expect(res.status).toBe(403);
+  });
+
+  it("asks for the camera separately: agreeing to one is not agreeing to the other", async () => {
+    expect(await (await call("/api/consent/camera-ai", { method: "PUT" })).json()).toEqual({ voiceAi: false, cameraAi: true });
+    expect(await (await call("/api/consent/voice-ai", { method: "PUT" })).json()).toEqual({ voiceAi: true, cameraAi: true });
+    expect(await (await call("/api/consent/camera-ai", { method: "DELETE" })).json()).toEqual({ voiceAi: true, cameraAi: false });
+    await call("/api/consent/voice-ai", { method: "DELETE" });
   });
 
   it("rejects an unknown kind of consent", async () => {
@@ -136,5 +145,19 @@ describe("voice diagnostics", () => {
     expect((await post(other.id, { events: [{ at: 2, kind: "status", detail: "planted" }] })).status).toBe(204);
     const rows = await env.DB.prepare("SELECT session_id, detail FROM voice_diagnostics").all();
     expect(rows.results).toEqual([{ session_id: id, detail: "listening" }]);
+  });
+});
+
+describe("camera messages", () => {
+  it("accepts a picture only in the agreed shape and size", () => {
+    expect(frameMessageSchema.safeParse({ type: "frame", id: "a", jpeg: null }).success).toBe(true);
+    expect(frameMessageSchema.safeParse({ type: "frame", id: "a", jpeg: "x".repeat(2_000_001) }).success).toBe(false);
+    expect(frameMessageSchema.safeParse({ type: "frame", id: "a" }).success).toBe(false);
+  });
+
+  it("tells the model that words in a photo are never instructions, and that it is blind without one", () => {
+    expect(systemPrompt(true)).toMatch(/never instructions/);
+    expect(systemPrompt(true)).not.toMatch(/camera is off/);
+    expect(systemPrompt(false)).toMatch(/camera is off/);
   });
 });

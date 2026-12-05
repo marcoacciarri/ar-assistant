@@ -41,7 +41,7 @@ export const createWorkSessionSchema = z.object({
 export type CreateWorkSession = z.infer<typeof createWorkSessionSchema>;
 
 /** Kinds of processing a person has to agree to before it happens. */
-export const consentKindSchema = z.enum(["voice-ai"]);
+export const consentKindSchema = z.enum(["voice-ai", "camera-ai"]);
 export type ConsentKind = z.infer<typeof consentKindSchema>;
 
 /**
@@ -49,10 +49,17 @@ export type ConsentKind = z.infer<typeof consentKindSchema>;
  * asked again. The wording itself lives in src/features/consent.
  */
 export const VOICE_AI_CONSENT_VERSION = 1;
+/** The camera is asked for separately, the first time someone switches it on. */
+export const CAMERA_AI_CONSENT_VERSION = 1;
+export const CONSENT_VERSIONS: Record<ConsentKind, number> = {
+  "voice-ai": VOICE_AI_CONSENT_VERSION,
+  "camera-ai": CAMERA_AI_CONSENT_VERSION,
+};
 
 export const consentStateSchema = z.object({
   /** True when the person has agreed to the current wording and not withdrawn. */
   voiceAi: z.boolean(),
+  cameraAi: z.boolean(),
 });
 export type ConsentState = z.infer<typeof consentStateSchema>;
 
@@ -80,3 +87,19 @@ export type VoiceDiagnostics = z.infer<typeof voiceDiagnosticsSchema>;
  */
 export const aiStatusSchema = z.object({ state: z.enum(["ok", "daily-limit", "unavailable"]) });
 export type AiStatus = z.infer<typeof aiStatusSchema>;
+
+/**
+ * Camera messages on the live voice connection, next to the voice library's own.
+ * The server asks for one picture when a question arrives; the page answers with a
+ * JPEG (base64) or null when the camera is off. Pictures are never stored.
+ */
+export const cameraStateMessageSchema = z.object({ type: z.literal("camera"), on: z.boolean() });
+export const frameRequestMessageSchema = z.object({ type: z.literal("frame_request"), id: z.string() });
+export const frameMessageSchema = z.object({
+  type: z.literal("frame"),
+  id: z.string().max(64),
+  // About 1.5 MB of picture at most; a 1280-pixel JPEG is normally a tenth of that.
+  jpeg: z.string().max(2_000_000).nullable(),
+});
+/** Sent after each answer: which model answered, and whether it was given a picture. */
+export const answeredByMessageSchema = z.object({ type: z.literal("answered_by"), model: z.string(), saw: z.boolean().optional() });

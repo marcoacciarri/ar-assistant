@@ -91,3 +91,18 @@ export const DownloadIcon = () => (
     <path d="M5 20h14" />
   </Icon>
 );
+
+export const CameraIcon = () => (
+  <Icon>
+    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Icon>
+);
+
+export const CameraOffIcon = () => (
+  <Icon>
+    <path d="M9.5 5H15l2 3h3v9" />
+    <path d="M17 19H4V8h2" />
+    <path d="M3 3l18 18" />
+  </Icon>
+);

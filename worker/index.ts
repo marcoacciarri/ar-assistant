@@ -4,6 +4,8 @@ import { secureHeaders } from "hono/secure-headers";
 import {
   consentKindSchema,
   createWorkSessionSchema,
+  CAMERA_AI_CONSENT_VERSION,
+  CONSENT_VERSIONS,
   VOICE_AI_CONSENT_VERSION,
   voiceDiagnosticsSchema,
   type AiStatus,
@@ -99,6 +101,7 @@ app.post("/work-sessions/:id/diagnostics", async (c) => {
 
 const consentState = async (c: { get: (key: "tenantDb") => AppEnv["Variables"]["tenantDb"] }): Promise<ConsentState> => ({
   voiceAi: (await c.get("tenantDb").consentVersion("voice-ai")) === VOICE_AI_CONSENT_VERSION,
+  cameraAi: (await c.get("tenantDb").consentVersion("camera-ai")) === CAMERA_AI_CONSENT_VERSION,
 });
 
 app.get("/consent", async (c) => c.json(await consentState(c)));
@@ -106,7 +109,7 @@ app.get("/consent", async (c) => c.json(await consentState(c)));
 app.put("/consent/:kind", async (c) => {
   const kind = consentKindSchema.safeParse(c.req.param("kind"));
   if (!kind.success) return c.json({ error: "unknown consent" }, 404);
-  await c.get("tenantDb").grantConsent(kind.data, VOICE_AI_CONSENT_VERSION);
+  await c.get("tenantDb").grantConsent(kind.data, CONSENT_VERSIONS[kind.data]);
   return c.json(await consentState(c));
 });
 

@@ -1,24 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { aiStatusSchema } from "../../../contracts";
+import { aiStatusSchema, answeredByMessageSchema, frameRequestMessageSchema } from "../../../contracts";
 import { api } from "../../shared/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { installDirectPlayback } from "./directPlayback";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
-import { MicIcon, MicOffIcon } from "../../shared/ui/icons";
+import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/icons";
 import { useAuth } from "../auth";
-import { useConsent, VoiceConsent } from "../consent";
+import { CameraConsent, useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
 import { workSessionQueryOptions } from "../sessions-history";
+import { useCamera } from "./useCamera";
 import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
 
 /** "@cf/meta/llama-4-scout-17b-16e-instruct" → "llama-4-scout-17b-16e-instruct"; "anthropic/claude-…" → "claude-…". */
-function modelLabel(message: unknown): string | null {
-  if (typeof message !== "object" || message === null) return null;
-  const { type, model } = message as { type?: unknown; model?: unknown };
-  return type === "answered_by" && typeof model === "string" ? (model.split("/").at(-1) ?? model) : null;
-}
+const modelLabel = (model: string) => model.split("/").at(-1) ?? model;
 
 /** The next midnight UTC (when Cloudflare's daily allowance resets), as a local clock time. */
 function nextUtcMidnight() {
@@ -80,9 +77,42 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [started, setStarted] = useState(false);
   const inCall = started && !(voice.status === "idle" && Boolean(voice.error));
   useWakeLock(inCall);
-  useVoiceDiagnostics(sessionId, voice, inCall);
 
-  const answeredBy = modelLabel(voice.lastCustomMessage);
+  // The camera is a separate switch with its own consent, asked the first time it is used.
+  const { cameraAi } = useConsent();
+  const camera = useCamera();
+  const [askingCameraConsent, setAskingCameraConsent] = useState(false);
+  const cameraOn = camera.state === "on" && cameraAi;
+  useVoiceDiagnostics(sessionId, voice, inCall, camera.state);
+
+  // Tell the server whether there is a picture to ask for (again after every reconnect).
+  const { sendJSON, connected, lastCustomMessage } = voice;
+  useEffect(() => {
+    if (connected) sendJSON({ type: "camera", on: cameraOn });
+  }, [connected, cameraOn, sendJSON]);
+
+  // The server's own messages: "send me a picture for this question", and "this model answered".
+  const [answer, setAnswer] = useState<{ model: string; saw: boolean } | null>(null);
+  const [lastSeenMessage, setLastSeenMessage] = useState<unknown>(null);
+  if (lastCustomMessage !== lastSeenMessage) {
+    setLastSeenMessage(lastCustomMessage);
+    const answered = answeredByMessageSchema.safeParse(lastCustomMessage);
+    if (answered.success) setAnswer({ model: modelLabel(answered.data.model), saw: answered.data.saw ?? false });
+  }
+  const { takePhoto } = camera;
+  const answeredRequest = useRef<string | null>(null);
+  useEffect(() => {
+    const request = frameRequestMessageSchema.safeParse(lastCustomMessage);
+    // Each request is answered exactly once, even if the camera changes state afterwards.
+    if (!request.success || answeredRequest.current === request.data.id) return;
+    answeredRequest.current = request.data.id;
+    sendJSON({ type: "frame", id: request.data.id, jpeg: cameraOn ? takePhoto() : null });
+  }, [lastCustomMessage, cameraOn, takePhoto, sendJSON]);
+
+  const turnCameraOn = () => {
+    if (cameraAi) void camera.start();
+    else setAskingCameraConsent(true);
+  };
 
   // Only when something has gone wrong: ask the server whether the AI service itself is the reason.
   const aiStatus = useQuery({
@@ -119,8 +149,22 @@ function Conversation({ sessionId }: { sessionId: string }) {
   };
   const end = () => {
     voice.endCall();
+    camera.stop();
     setStarted(false);
   };
+
+  if (askingCameraConsent) {
+    return (
+      <CameraConsent
+        onDecline={() => setAskingCameraConsent(false)}
+        onAgreed={() => {
+          // Agreeing is the go-ahead to switch the camera on.
+          setAskingCameraConsent(false);
+          void camera.start();
+        }}
+      />
+    );
+  }
 
   return (
     <>
@@ -129,7 +173,23 @@ function Conversation({ sessionId }: { sessionId: string }) {
         <span role="status">{inCall && voice.isMuted ? "Microphone muted" : STATUS_TEXT[!inCall && voice.status === "listening" ? "idle" : voice.status]}</span>
         {inCall && <span className="mic-live">Microphone on</span>}
       </div>
-      {answeredBy && <p className="note">Last answer by: {answeredBy}</p>}
+      {answer && (
+        <p className="note">
+          Last answer by: {answer.model}
+          {answer.saw && " · looked at the camera"}
+        </p>
+      )}
+
+      {camera.state === "on" && (
+        <div className="camera-view">
+          <video ref={camera.preview} autoPlay muted playsInline aria-label="What the camera sees" />
+          <span className="camera-live">Camera on</span>
+          <button type="button" className="button secondary" onClick={camera.stop}>
+            <CameraOffIcon />
+            Turn camera off
+          </button>
+        </div>
+      )}
 
       <div className="transcript" aria-live="polite">
         {voice.transcript.length === 0 && !voice.interimTranscript && (
@@ -162,6 +222,16 @@ function Conversation({ sessionId }: { sessionId: string }) {
           This browser cannot use the microphone here.
         </p>
       )}
+      {camera.state === "denied" && (
+        <p className="message" role="alert">
+          The camera is blocked for this site. Allow it in your browser's site settings, then try again.
+        </p>
+      )}
+      {camera.state === "unavailable" && (
+        <p className="message" role="alert">
+          The camera could not be started on this device.
+        </p>
+      )}
       {voice.error && mic !== "denied" && (
         <p className="message" role="alert">
           {aiStatus.data?.state === "daily-limit"
@@ -176,6 +246,13 @@ function Conversation({ sessionId }: { sessionId: string }) {
           <span className="spinner" />
           Connecting…
         </p>
+      )}
+
+      {inCall && camera.state !== "on" && (
+        <button type="button" className="button secondary" disabled={camera.state === "starting"} onClick={turnCameraOn}>
+          <CameraIcon />
+          {camera.state === "starting" ? "Starting camera…" : "Show the assistant (camera)"}
+        </button>
       )}
 
       <form className="type-instead" onSubmit={sendTyped}>
