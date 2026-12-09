@@ -629,3 +629,44 @@ h2 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Account: "Your data" */
+.panel.section select {
+  min-height: 52px;
+  padding: 0 0.875rem;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+}
+.stack-label {
+  font-weight: 600;
+}
+.privacy-notice summary {
+  cursor: pointer;
+  padding: 0.5rem 0;
+  color: var(--text-soft);
+  font-weight: 600;
+}
+.privacy-notice dl {
+  margin: 0.5rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-align: left;
+}
+.privacy-notice dt {
+  margin-top: 0.75rem;
+  font-weight: 700;
+}
+.privacy-notice dd {
+  margin: 0.125rem 0 0;
+  color: var(--text-soft);
+}
+.delete-session {
+  flex: 0 0 auto;
+}
+.link-button.delete-session {
+  align-self: center;
+  color: var(--text-muted);
+}

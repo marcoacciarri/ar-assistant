@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PrivacyNotice } from "../../shared/ui/PrivacyNotice";
 import { useState } from "react";
 import { BrandMark, KeyIcon } from "../../shared/ui/icons";
 import { authClient, orThrow } from "./client";
@@ -97,6 +98,7 @@ export function SignInPage() {
             Lost your passkey? Sign in by email
           </button>
         )}
+        <PrivacyNotice contact={config?.privacyContact ?? null} />
       </div>
     </main>
   );

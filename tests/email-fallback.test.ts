@@ -137,7 +137,7 @@ describe("email fallback for a lost passkey", () => {
   });
 
   it("tells the sign-in screen what this deployment offers", async () => {
-    expect(await (await app.request(`${ORIGIN}/api/config`, {}, withEmail)).json()).toEqual({ signupOpen: true, emailLogin: true });
-    expect(await (await app.request(`${ORIGIN}/api/config`, {}, { ...env, EMAIL })).json()).toEqual({ signupOpen: false, emailLogin: false });
+    expect(await (await app.request(`${ORIGIN}/api/config`, {}, withEmail)).json()).toEqual({ signupOpen: true, emailLogin: true, privacyContact: null });
+    expect(await (await app.request(`${ORIGIN}/api/config`, {}, { ...env, EMAIL })).json()).toEqual({ signupOpen: false, emailLogin: false, privacyContact: null });
   });
 });

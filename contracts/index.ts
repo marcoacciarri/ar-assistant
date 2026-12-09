@@ -21,6 +21,8 @@ export type Me = z.infer<typeof meSchema>;
 export const appConfigSchema = z.object({
   signupOpen: z.boolean(),
   emailLogin: z.boolean(),
+  /** Who runs this deployment and how to reach them about personal data, if they have said. */
+  privacyContact: z.string().nullable().default(null),
 });
 export type AppConfig = z.infer<typeof appConfigSchema>;
 
@@ -126,3 +128,11 @@ export const endRequestMessageSchema = z.object({ type: z.literal("end_request")
 /** Page to server, after steps were moved through with no signal: where the person got to. */
 export const planProgressSchema = z.object({ current: z.number().int().min(0).max(11), done: z.boolean() });
 export type PlanProgress = z.infer<typeof planProgressSchema>;
+
+/** How long new work sessions may be kept, in days. */
+export const RETENTION_CHOICES = [7, 30, 90] as const;
+export const settingsUpdateSchema = z.object({
+  retentionDays: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+});
+/** Deleting the account needs the word typed out, so it cannot happen by a stray tap or request. */
+export const deleteAccountSchema = z.object({ confirm: z.literal("DELETE") });

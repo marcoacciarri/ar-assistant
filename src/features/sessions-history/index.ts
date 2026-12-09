@@ -1,3 +1,9 @@
 export { default as HistoryPage } from "./HistoryPage";
 export { NewSessionForm } from "./NewSessionForm";
-export { planQueryOptions, transcriptQueryOptions, workSessionQueryOptions, workSessionsQueryOptions } from "./queries";
+export {
+  planQueryOptions,
+  transcriptQueryOptions,
+  useDeleteWorkSession,
+  workSessionQueryOptions,
+  workSessionsQueryOptions,
+} from "./queries";

@@ -29,6 +29,7 @@ type DeployLocal = {
   data_jurisdiction?: string;
   /** One model for everyone, e.g. @cf/meta/llama-4-scout-17b-16e-instruct. Unset: per tenant. */
   voice_model?: string;
+  privacy_contact?: string;
 };
 
 const args = process.argv.slice(2);
@@ -84,6 +85,8 @@ if (!settings.database_id) {
 if (option("origin")) settings.app_origin = option("origin")!.replace(/\/+$/, "");
 if (option("voice-model")) settings.voice_model = option("voice-model") === "tenant" ? undefined : option("voice-model");
 if (option("email-from")) settings.email_from = option("email-from");
+// Shown in the app's privacy notice: who runs this copy and how to reach them, e.g. "Jo Bloggs, jo@example.com".
+if (option("privacy-contact")) settings.privacy_contact = option("privacy-contact");
 if (flag("close-signup")) settings.allow_signup = false;
 if (flag("open-signup")) settings.allow_signup = true;
 // On first setup sign-up is open, so that you can create your own account.

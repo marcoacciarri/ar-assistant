@@ -12,6 +12,8 @@ export type AuthVars = {
   ALLOW_SIGNUP?: string;
   /** Sender of sign-in codes, on a domain enabled for sending, e.g. login@example.com. Unset: passkeys only. */
   EMAIL_FROM?: string;
+  /** Who runs this deployment and how to reach them about personal data; shown in the privacy notice. */
+  PRIVACY_CONTACT?: string;
   DEV_AUTH?: string;
   /** "eu" keeps live conversations (Durable Objects) in the EU, like the database. */
   DATA_JURISDICTION?: string;

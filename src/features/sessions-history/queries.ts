@@ -43,3 +43,21 @@ export function useCreateWorkSession(tenantId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.list(tenantId) }),
   });
 }
+
+/** Deletes one session for good, and forgets every copy of it this device holds. */
+export function useDeleteWorkSession(tenantId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/work-sessions/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
+      if (!res.ok && res.status !== 404) throw new Error(`Could not delete (${res.status})`);
+      return id;
+    },
+    onSuccess: (id) => {
+      queryClient.removeQueries({ queryKey: keys.one(tenantId, id) });
+      // Gone from the list at once, not after the next refresh.
+      queryClient.setQueryData(workSessionsQueryOptions(tenantId).queryKey, (list) => list?.filter((s) => s.id !== id));
+      return queryClient.invalidateQueries({ queryKey: keys.list(tenantId), exact: true });
+    },
+  });
+}

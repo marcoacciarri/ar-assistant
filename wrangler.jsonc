@@ -32,5 +32,7 @@
   // and `npm run cf:setup -- --email-from=login@<domain>` has been run. Until then
   // the app simply offers passkeys only.
   "send_email": [{ "name": "EMAIL" }],
+  // The nightly clean-up: deletes work sessions past their keep-until date (03:17 UTC).
+  "triggers": { "crons": ["17 3 * * *"] },
   "observability": { "enabled": true }
 }

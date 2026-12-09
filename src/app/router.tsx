@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { useOnline } from "../shared/hooks/useOnline";
 import { AccountPage, useAuth } from "../features/auth";
 import { ConsentSettings } from "../features/consent";
+import { DataSettings } from "../features/privacy";
 import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
@@ -83,6 +84,7 @@ const accountRoute = createRoute({
   component: () => (
     <AccountPage>
       <ConsentSettings />
+      <DataSettings />
     </AccountPage>
   ),
 });

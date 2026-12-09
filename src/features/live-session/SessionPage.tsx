@@ -9,7 +9,7 @@ import {
 } from "../../../contracts";
 import { isStepCommand, parseVoiceCommand } from "../../../contracts/voice-commands";
 import { api, ApiError } from "../../shared/lib/api";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useVoiceAgent } from "agents/voice/react";
 import { installDirectPlayback } from "./directPlayback";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -19,7 +19,7 @@ import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/
 import { useAuth } from "../auth";
 import { CameraConsent, useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
-import { planQueryOptions, transcriptQueryOptions, workSessionQueryOptions } from "../sessions-history";
+import { planQueryOptions, transcriptQueryOptions, useDeleteWorkSession, workSessionQueryOptions } from "../sessions-history";
 import { PlanCard } from "./PlanCard";
 import { useCamera } from "./useCamera";
 import { useLocalSteps } from "./useLocalSteps";
@@ -57,6 +57,7 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
       <>
         <h1 className="session-title">{session.data.title}</h1>
         {voiceAi ? <Conversation sessionId={sessionId} /> : <VoiceConsent />}
+        {online && <DeleteSession sessionId={sessionId} />}
       </>
     );
   }
@@ -83,6 +84,41 @@ export default function SessionPage({ sessionId }: { sessionId: string }) {
         Back to history
       </Link>
     </>
+  );
+}
+
+/** Two taps, so a session is never deleted by a slip of the thumb. */
+function DeleteSession({ sessionId }: { sessionId: string }) {
+  const { tenantId } = useAuth();
+  const navigate = useNavigate();
+  const remove = useDeleteWorkSession(tenantId);
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <button type="button" className="link-button delete-session" onClick={() => setConfirming(true)}>
+        Delete this session
+      </button>
+    );
+  }
+  return (
+    <div className="delete-session">
+      <p className="message" role="alert">
+        {remove.isError ? "Could not delete it. Check your connection and try again." : "Delete this session, its conversation and its steps? This cannot be undone."}
+      </p>
+      <div className="call-controls">
+        <button type="button" className="button secondary" onClick={() => setConfirming(false)}>
+          Keep it
+        </button>
+        <button
+          type="button"
+          className="button danger"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate(sessionId, { onSuccess: () => void navigate({ to: "/history" }) })}
+        >
+          Delete
+        </button>
+      </div>
+    </div>
   );
 }
 

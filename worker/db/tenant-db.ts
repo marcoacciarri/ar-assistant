@@ -89,6 +89,108 @@ export class TenantDb {
     return toWorkSession(row);
   }
 
+  /** Deletes one work session and, by cascade, its conversation, steps and technical events. False if it was not this person's. */
+  async deleteWorkSession(id: string, now = Date.now()): Promise<boolean> {
+    const result = await this.db
+      .prepare("DELETE FROM work_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?")
+      .bind(id, this.tenantId, this.userId)
+      .run();
+    if (result.meta.changes === 0) return false;
+    await this.audit("work_session.delete", id, now).run();
+    return true;
+  }
+
+  /** How long new work sessions are kept. Sessions that already exist keep their date. */
+  async setRetentionDays(days: number, now = Date.now()): Promise<void> {
+    await this.db.batch([
+      this.db.prepare("UPDATE tenants SET retention_days = ? WHERE id = ?").bind(days, this.tenantId),
+      this.audit("tenant.retention", String(days), now),
+    ]);
+  }
+
+  /** Ids of every work session this person has, for deleting each one's live-conversation object. */
+  async allWorkSessionIds(): Promise<string[]> {
+    const { results } = await this.db
+      .prepare("SELECT id FROM work_sessions WHERE tenant_id = ? AND user_id = ?")
+      .bind(this.tenantId, this.userId)
+      .all<{ id: string }>();
+    return results.map((r) => r.id);
+  }
+
+  /** Everything this app holds about this person in this workspace, for "download my data". */
+  async exportData() {
+    const mine = [this.tenantId, this.userId] as const;
+    const [workspace, sessions, transcript, plans, consents, audit, diagnostics] = await this.db.batch([
+      this.db.prepare("SELECT name, model_provider, retention_days, created_at FROM tenants WHERE id = ?").bind(this.tenantId),
+      this.db
+        .prepare("SELECT id, title, started_at, ended_at, expires_at FROM work_sessions WHERE tenant_id = ? AND user_id = ? ORDER BY started_at")
+        .bind(...mine),
+      this.db
+        .prepare(
+          `SELECT e.session_id, e.role, e.text, e.created_at FROM transcript_entries e
+           JOIN work_sessions s ON s.id = e.session_id
+           WHERE e.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ? ORDER BY e.created_at`,
+        )
+        .bind(this.tenantId, ...mine),
+      this.db
+        .prepare(
+          `SELECT p.session_id, p.title, p.steps, p.current_step, p.done, p.updated_at FROM session_plans p
+           JOIN work_sessions s ON s.id = p.session_id
+           WHERE p.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ?`,
+        )
+        .bind(this.tenantId, ...mine),
+      this.db.prepare("SELECT kind, version, granted_at, withdrawn_at FROM consents WHERE tenant_id = ? AND user_id = ? ORDER BY granted_at").bind(...mine),
+      this.db.prepare("SELECT action, target, created_at FROM audit_log WHERE tenant_id = ? AND user_id = ? ORDER BY created_at").bind(...mine),
+      this.db
+        .prepare(
+          `SELECT d.session_id, d.at, d.kind, d.detail FROM voice_diagnostics d
+           JOIN work_sessions s ON s.id = d.session_id
+           WHERE d.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ? ORDER BY d.at DESC LIMIT 5000`,
+        )
+        .bind(this.tenantId, ...mine),
+    ]);
+    type Row = Record<string, unknown>;
+    const rows = (result: D1Result | undefined) => (result?.results ?? []) as Row[];
+    const bySession = (all: Row[], id: unknown) =>
+      all
+        .filter((r) => r.session_id === id)
+        .map((r) => Object.fromEntries(Object.entries(r).filter(([key]) => key !== "session_id")) as Row);
+    return {
+      workspace: rows(workspace)[0] ?? null,
+      workSessions: rows(sessions).map((s) => ({
+        ...s,
+        conversation: bySession(rows(transcript), s.id),
+        plan: bySession(rows(plans), s.id).map((p) => ({ ...p, steps: JSON.parse(String(p.steps)) as string[] }))[0] ?? null,
+        technicalEvents: bySession(rows(diagnostics), s.id),
+      })),
+      consents: rows(consents),
+      activityLog: rows(audit),
+    };
+  }
+
+  /**
+   * Deletes everything this person has here. A workspace with nobody else in it goes
+   * entirely (and with it, by cascade, every row that belongs to it). In a shared
+   * workspace only this person's own rows go.
+   */
+  async deleteMyData(now = Date.now()): Promise<void> {
+    const others = await this.db
+      .prepare("SELECT count(*) AS n FROM memberships WHERE tenant_id = ? AND user_id != ?")
+      .bind(this.tenantId, this.userId)
+      .first<{ n: number }>();
+    if (!others?.n) {
+      await this.db.prepare("DELETE FROM tenants WHERE id = ?").bind(this.tenantId).run();
+      return;
+    }
+    const mine = [this.tenantId, this.userId] as const;
+    await this.db.batch([
+      this.db.prepare("DELETE FROM work_sessions WHERE tenant_id = ? AND user_id = ?").bind(...mine),
+      this.db.prepare("DELETE FROM consents WHERE tenant_id = ? AND user_id = ?").bind(...mine),
+      this.db.prepare("DELETE FROM memberships WHERE tenant_id = ? AND user_id = ?").bind(...mine),
+      this.audit("account.delete", this.userId, now),
+    ]);
+  }
+
   /** The version of the wording this person currently agrees to, or null (never agreed, or withdrew). */
   async consentVersion(kind: ConsentKind): Promise<number | null> {
     const row = await this.db

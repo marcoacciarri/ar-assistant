@@ -1,9 +1,11 @@
 import { getAgentByName } from "agents";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import {
   consentKindSchema,
   createWorkSessionSchema,
+  deleteAccountSchema,
+  settingsUpdateSchema,
   planProgressSchema,
   CAMERA_AI_CONSENT_VERSION,
   CONSENT_VERSIONS,
@@ -15,6 +17,8 @@ import {
   type Me,
 } from "../contracts";
 import { createAuth, emailLoginEnabled } from "./auth";
+import { deleteLogin, exportLoginData } from "./auth/account-data";
+import { purgeExpired } from "./db/retention";
 import { requireIdentity, type AppEnv } from "./auth/identity";
 import { OPEN_MODEL } from "./voice/model";
 import { SessionAgent, sessionAgentName } from "./voice/session-agent";
@@ -43,6 +47,7 @@ app.get("/config", (c) =>
   c.json({
     signupOpen: c.env.ALLOW_SIGNUP === "1",
     emailLogin: emailLoginEnabled(c.env),
+    privacyContact: c.env.PRIVACY_CONTACT?.trim() || null,
   } satisfies AppConfig),
 );
 
@@ -72,6 +77,57 @@ app.post("/work-sessions", async (c) => {
 app.get("/work-sessions/:id", async (c) => {
   const session = await c.get("tenantDb").getWorkSession(c.req.param("id"));
   return session ? c.json(session) : c.json({ error: "not found" }, 404);
+});
+
+/** Removes the live-conversation object that belongs to one work session (its own copy of the last lines). */
+async function destroySessionAgent(c: Context<AppEnv>, sessionId: string) {
+  const { tenantId, userId } = c.get("identity");
+  const jurisdiction = c.env.DATA_JURISDICTION === "eu" ? { jurisdiction: "eu" as const } : {};
+  const agent = await getAgentByName(c.env.SessionAgent, sessionAgentName({ tenantId, userId, sessionId }), jurisdiction);
+  await agent.expire();
+}
+
+app.delete("/work-sessions/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!(await c.get("tenantDb").deleteWorkSession(id))) return c.json({ error: "not found" }, 404);
+  await destroySessionAgent(c, id).catch((error) => console.error(JSON.stringify({ event: "agent.destroy_failed", message: String(error).slice(0, 200) })));
+  return c.body(null, 204);
+});
+
+// "Download my data": everything held about the signed-in person, as one JSON file.
+app.get("/me/export", async (c) => {
+  const identity = c.get("identity");
+  const [data, login] = await Promise.all([c.get("tenantDb").exportData(), exportLoginData(c.env.DB, identity.userId)]);
+  c.header("Content-Disposition", `attachment; filename="ar-assistant-my-data.json"`);
+  return c.json({
+    exportedAt: new Date().toISOString(),
+    note: "Photos and audio are never stored, so none appear here. Times are milliseconds since 1970 (UTC) unless written out.",
+    you: { userId: identity.userId, role: identity.role, ...login },
+    ...data,
+  });
+});
+
+// "Delete my account": everything goes, now. Needs the word DELETE in the request.
+app.delete("/me", async (c) => {
+  const parsed = deleteAccountSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "confirmation required" }, 400);
+  const db = c.get("tenantDb");
+  const ids = await db.allWorkSessionIds();
+  // Best effort: an object that cannot be reached now still deletes itself on its session's keep-until date.
+  await Promise.allSettled(ids.map((id) => destroySessionAgent(c, id)));
+  await db.deleteMyData();
+  await deleteLogin(c.env.DB, c.get("identity").userId);
+  console.log(JSON.stringify({ event: "account.deleted", workSessions: ids.length }));
+  return c.body(null, 204);
+});
+
+// How long new work sessions are kept. A workspace setting, so only its owner may change it.
+app.put("/settings", async (c) => {
+  if (c.get("identity").role !== "owner") return c.json({ error: "forbidden" }, 403);
+  const parsed = settingsUpdateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+  await c.get("tenantDb").setRetentionDays(parsed.data.retentionDays);
+  return c.body(null, 204);
 });
 
 app.get("/work-sessions/:id/plan", async (c) => c.json(await c.get("tenantDb").getPlan(c.req.param("id"))));
@@ -165,4 +221,11 @@ root.route("/agents", voice);
 root.notFound((c) => c.json({ error: "not found" }, 404));
 
 export { SessionAgent };
-export default root;
+
+/** The nightly clean-up (see the Cron Trigger in wrangler.jsonc). Logs counts only. */
+async function scheduled(_controller: ScheduledController, env: Env) {
+  console.log(JSON.stringify({ event: "retention.purge", ...(await purgeExpired(env.DB)) }));
+}
+
+// The Hono app handles requests (and is what the tests call); `scheduled` is added for the cron.
+export default Object.assign(root, { scheduled });

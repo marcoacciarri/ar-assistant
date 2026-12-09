@@ -16,8 +16,8 @@ Early. You can talk to the assistant and it answers out loud; it cannot see yet.
 | 2 | Live voice, consent, install to home screen, keep screen awake | Done |
 | 3 | Camera: one photo goes with each question, with its own consent; nothing is saved | Done |
 | 4 | Step-by-step mode, spoken commands (next, back, camera on, end session), history and steps readable offline | Done |
-| 5 | Consent, data export and deletion, retention jobs | Next |
-| 6 | Offline mode with an on-device model | Planned |
+| 5 | Your data: nightly deletion of expired sessions, download everything, delete a session or the account, privacy notice | Done |
+| 6 | Offline mode with an on-device model | Next |
 | 7 | Your own manuals as knowledge, then AR glasses | Planned |
 
 ## How it is built
@@ -97,6 +97,7 @@ Good to know:
 
 - Nothing about your account is committed. The database id and the app's address
   live in `deploy.local.json`, which git ignores. Keep that file.
+- Say who runs your copy, for the in-app privacy notice: `npm run cf:setup -- --privacy-contact="Your name, you@example.com"`.
 - Later deploys: `npm run deploy`. After pulling new migrations: `npm run cf:setup`
   again (it is safe to repeat).
 - Your own domain: `npm run cf:setup -- --origin=https://app.example.com`, and add

@@ -14,6 +14,7 @@ type DeployLocal = {
   email_from?: string;
   data_jurisdiction?: string;
   voice_model?: string;
+  privacy_contact?: string;
 };
 const DEPLOY_LOCAL = "deploy.local.json";
 const deployLocal: DeployLocal = existsSync(DEPLOY_LOCAL) ? JSON.parse(readFileSync(DEPLOY_LOCAL, "utf8")) : {};
@@ -42,6 +43,7 @@ export default defineConfig(({ command }) => ({
           ...(deployLocal.email_from ? { EMAIL_FROM: deployLocal.email_from } : {}),
           ...(deployLocal.data_jurisdiction ? { DATA_JURISDICTION: deployLocal.data_jurisdiction } : {}),
           ...(deployLocal.voice_model ? { VOICE_MODEL: deployLocal.voice_model } : {}),
+          ...(deployLocal.privacy_contact ? { PRIVACY_CONTACT: deployLocal.privacy_contact } : {}),
         };
       },
     }),
