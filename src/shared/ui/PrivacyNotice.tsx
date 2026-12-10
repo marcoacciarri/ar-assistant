@@ -27,7 +27,10 @@ export function PrivacyNotice({ contact, retentionDays }: { contact: string | nu
         <dt>Who else handles it</dt>
         <dd>
           Cloudflare hosts the app and its database, and runs the speech and AI models that answer you, on behalf
-          of whoever runs this copy. The app tells that service not to keep what was said.
+          of whoever runs this copy. The app tells that service not to keep what was said. If you choose to download
+          "Voice without signal", your phone fetches a speech model once from Hugging Face (a company in the United
+          States), which sees your phone's internet address and nothing else; what you say with no signal is
+          understood on the phone and goes nowhere.
         </dd>
         <dt>How long it is kept</dt>
         <dd>

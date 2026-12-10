@@ -1,7 +1,7 @@
 // Service worker: lets the app open from the home screen even with no signal.
 // It keeps only the app's own files (the "shell"). It never touches /api or
 // /agents, so nothing personal is ever stored by it.
-const CACHE = "shell-v1";
+const CACHE = "shell-v2";
 // Stored files are matched by address alone. Their names carry a fingerprint of their
 // content, so the same address is always the same file, whatever headers the request has;
 // without this a copy stored one way (for example by the "keep" message) is not found.
@@ -41,7 +41,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Scripts, styles, fonts and icons have a fingerprint in their name: once fetched, reuse.
-  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {
+  // /ort is the on-device speech engine: it changes only with a new build, whose "keep"
+  // message replaces nothing here, so it is refreshed by the cache name below changing.
+  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/ort/")) {
     event.respondWith(
       caches.match(request, ANY_HEADERS).then(
         (cached) =>
@@ -67,7 +69,7 @@ self.addEventListener("message", (event) => {
     caches.open(CACHE).then((cache) =>
       Promise.all(
         files
-          .filter((path) => typeof path === "string" && /^\/(?:$|manifest\.webmanifest$|assets\/|icons\/)/.test(path))
+          .filter((path) => typeof path === "string" && /^\/(?:$|manifest\.webmanifest$|assets\/|icons\/|ort\/)/.test(path))
           .map(async (path) => {
             if (path !== "/" && (await cache.match(path, ANY_HEADERS))) return;
             const response = await fetch(path).catch(() => null);

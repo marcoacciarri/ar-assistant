@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { useOnline } from "../shared/hooks/useOnline";
 import { AccountPage, useAuth } from "../features/auth";
 import { ConsentSettings } from "../features/consent";
+import { OfflineVoiceSettings } from "../features/offline-voice";
 import { DataSettings } from "../features/privacy";
 import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
 
@@ -84,6 +85,7 @@ const accountRoute = createRoute({
   component: () => (
     <AccountPage>
       <ConsentSettings />
+      <OfflineVoiceSettings />
       <DataSettings />
     </AccountPage>
   ),

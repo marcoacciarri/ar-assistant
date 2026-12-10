@@ -670,3 +670,17 @@ h2 {
   align-self: center;
   color: var(--text-muted);
 }
+
+.saved-questions {
+  flex: 0 0 auto;
+}
+.saved-questions li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+}
+.saved-actions {
+  display: flex;
+  gap: 0.5rem;
+}

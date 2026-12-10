@@ -17,7 +17,7 @@ Early. You can talk to the assistant and it answers out loud; it cannot see yet.
 | 3 | Camera: one photo goes with each question, with its own consent; nothing is saved | Done |
 | 4 | Step-by-step mode, spoken commands (next, back, camera on, end session), history and steps readable offline | Done |
 | 5 | Your data: nightly deletion of expired sessions, download everything, delete a session or the account, privacy notice | Done |
-| 6 | Offline mode with an on-device model | Next |
+| 6 | Voice without signal: an optional on-device speech model (45 MB) for "next / back / repeat"; questions asked offline are saved and asked later | Done |
 | 7 | Your own manuals as knowledge, then AR glasses | Planned |
 
 ## How it is built

@@ -18,7 +18,7 @@ function recognitionClass(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export type OfflineListening = "unsupported" | "off" | "listening" | "failed";
+export type BrowserSpeech = "unsupported" | "off" | "listening" | "failed";
 
 /**
  * Listens for short spoken commands with the phone's built-in speech recognition, for
@@ -26,8 +26,8 @@ export type OfflineListening = "unsupported" | "off" | "listening" | "failed";
  * to the phone: where it needs the network it fails, and the buttons remain. It only
  * ever starts from the person's own tap, and stops when the screen is left.
  */
-export function useOfflineListening(onHeard: (said: string) => void) {
-  const [state, setState] = useState<OfflineListening>(() => (recognitionClass() ? "off" : "unsupported"));
+export function useBrowserSpeech(onHeard: (said: string) => void) {
+  const [state, setState] = useState<BrowserSpeech>(() => (recognitionClass() ? "off" : "unsupported"));
   const recognition = useRef<Recognition | null>(null);
   const wanted = useRef(false);
   const heard = useRef(onHeard);

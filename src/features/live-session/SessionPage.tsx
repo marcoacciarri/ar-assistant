@@ -15,15 +15,17 @@ import { installDirectPlayback } from "./directPlayback";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useOnline } from "../../shared/hooks/useOnline";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
+import { speak } from "../../shared/lib/speak";
 import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/icons";
 import { useAuth } from "../auth";
 import { CameraConsent, useConsent, VoiceConsent } from "../consent";
 import { useMediaDevices } from "../media-devices";
+import { useOfflineEars } from "../offline-voice";
 import { planQueryOptions, transcriptQueryOptions, useDeleteWorkSession, workSessionQueryOptions } from "../sessions-history";
 import { PlanCard } from "./PlanCard";
 import { useCamera } from "./useCamera";
 import { useLocalSteps } from "./useLocalSteps";
-import { useOfflineListening } from "./useOfflineListening";
+import { useOutbox } from "./useOutbox";
 import { useVoiceDiagnostics } from "./useVoiceDiagnostics";
 
 /** "@cf/meta/llama-4-scout-17b-16e-instruct" → "llama-4-scout-17b-16e-instruct"; "anthropic/claude-…" → "claude-…". */
@@ -155,9 +157,17 @@ function Conversation({ sessionId }: { sessionId: string }) {
   // With no connection the steps can still be moved through: by the buttons, or by voice
   // where the phone can recognise speech by itself.
   const moveLocally = useLocalSteps(tenantId, sessionId, plan, online);
-  const offlineEars = useOfflineListening((said) => {
+  // Anything else said offline that looks like a real sentence is kept as a question for later.
+  const outbox = useOutbox(sessionId);
+  const [lastHeard, setLastHeard] = useState("");
+  const offlineEars = useOfflineEars((said) => {
+    setLastHeard(said);
     const command = parseVoiceCommand(said, plan);
-    if (command && isStepCommand(command)) moveLocally(command);
+    if (command && isStepCommand(command)) return moveLocally(command);
+    if (said.trim().split(/\s+/).length >= 4) {
+      outbox.add(said.trim());
+      speak("Saved for when you are back online.");
+    }
   });
   // "Unreachable" rather than "offline": phones in flight mode do not always admit to being offline.
   const unreachable = !voice.connected && (!online || Boolean(voice.error));
@@ -266,7 +276,9 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const sendTyped = (event: FormEvent) => {
     event.preventDefault();
     if (!typed.trim()) return;
-    voice.sendText(typed.trim());
+    // Connected: ask now. Otherwise keep it on this device to ask later.
+    if (voice.connected) voice.sendText(typed.trim());
+    else outbox.add(typed.trim());
     setTyped("");
   };
 
@@ -322,25 +334,62 @@ function Conversation({ sessionId }: { sessionId: string }) {
         // Connected: the assistant moves the step and says it. Otherwise the phone does both itself.
         <PlanCard plan={plan} onCommand={(say) => (voice.connected ? voice.sendText(say) : moveLocally({ kind: say }))} />
       )}
-      {plan && unreachable && offlineEars.state !== "unsupported" && (
+      {unreachable && offlineEars.state !== "unsupported" && (
         <div className="offline-voice">
-          {offlineEars.state === "listening" ? (
+          {offlineEars.state === "listening" || offlineEars.state === "starting" ? (
             <button type="button" className="button secondary" onClick={offlineEars.stop}>
               <MicOffIcon />
-              Stop listening
+              {offlineEars.state === "starting" ? "Getting ready…" : "Stop listening"}
             </button>
           ) : (
             <button type="button" className="button secondary" onClick={offlineEars.start}>
               <MicIcon />
-              Listen for "next" and "back"
+              Listen without signal
             </button>
           )}
           <p className="note" role="status">
-            {offlineEars.state === "listening" && 'Listening on this phone only. Say "next", "back" or "repeat".'}
-            {offlineEars.state === "failed" && "This phone cannot recognise speech without a connection. Use the buttons above."}
-            {offlineEars.state === "off" && "Uses the phone's own speech recognition, which may not work without signal."}
+            {offlineEars.state === "listening" &&
+              (lastHeard ? `Heard: "${lastHeard}"` : 'Listening on this phone only. Say "next", "back" or "repeat", or ask something to save it for later.')}
+            {offlineEars.state === "failed" &&
+              (offlineEars.engine === "device"
+                ? "Could not start listening. Check that the microphone is allowed, or use the buttons."
+                : 'This phone cannot recognise speech without a connection. Download "Voice without signal" on the Account screen when you are online, or use the buttons.')}
+            {offlineEars.state === "off" &&
+              (offlineEars.engine === "device"
+                ? "Understands you on this phone itself. Nothing is sent anywhere."
+                : 'Uses the phone\'s own speech recognition, which may not work without signal. For a reliable one, download "Voice without signal" on the Account screen.')}
           </p>
         </div>
+      )}
+
+      {outbox.items.length > 0 && (
+        <section className="panel section saved-questions" aria-label="Questions saved while offline">
+          <h2>Saved while offline</h2>
+          <ul className="plain-list">
+            {outbox.items.map((item) => (
+              <li key={item.id}>
+                <span>{item.text}</span>
+                <span className="saved-actions">
+                  <button
+                    type="button"
+                    className="button secondary small"
+                    disabled={!voice.connected}
+                    onClick={() => {
+                      voice.sendText(item.text);
+                      outbox.remove(item.id);
+                    }}
+                  >
+                    Ask now
+                  </button>
+                  <button type="button" className="button secondary small" onClick={() => outbox.remove(item.id)}>
+                    Remove
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!voice.connected && <p className="note">They stay on this phone until you ask them with a connection.</p>}
+        </section>
       )}
 
       <div className="transcript" aria-live="polite" ref={transcriptBox}>
@@ -414,24 +463,23 @@ function Conversation({ sessionId }: { sessionId: string }) {
         </button>
       )}
 
-      {/* With no connection there is nobody to talk or type to: only what is saved is shown. */}
-      {online && <form className="type-instead" onSubmit={sendTyped}>
+      <form className="type-instead" onSubmit={sendTyped}>
         <label htmlFor="typed-message" className="visually-hidden">
           Type a message instead of speaking
         </label>
         <input
           id="typed-message"
           type="text"
-          placeholder="Or type here"
+          placeholder={voice.connected ? "Or type here" : "Type a question for later"}
           autoComplete="off"
           maxLength={500}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />
-        <button type="submit" className="button secondary" disabled={!voice.connected || !typed.trim()}>
-          Send
+        <button type="submit" className="button secondary" disabled={!typed.trim()}>
+          {voice.connected ? "Send" : "Save"}
         </button>
-      </form>}
+      </form>
 
       {(online || inCall) && <div className="call-controls">
         {inCall ? (
