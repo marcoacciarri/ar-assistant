@@ -56,6 +56,17 @@ export function loadSpeechModel(onProgress?: Progress): Promise<void> {
       }
     };
     engine.addEventListener("message", listen);
+    // A worker that cannot even start (blocked, out of memory) says so here, not in a message.
+    engine.addEventListener(
+      "error",
+      (event) => {
+        engine.removeEventListener("message", listen);
+        worker = null;
+        ready = null;
+        reject(new Error(`worker: ${event.message || "could not start"}`));
+      },
+      { once: true },
+    );
     engine.postMessage({ type: "load" } satisfies WorkerRequest);
   });
   return ready.finally(done);

@@ -95,6 +95,16 @@ describe("download my data", () => {
   });
 });
 
+describe("a technical failure reported by the device", () => {
+  it("lands in that person's own activity log, and only in the agreed shape", async () => {
+    await call("/api/me");
+    expect((await call("/api/client-errors", json("POST", { where: "offline-voice", message: "Load failed | iPhone" }))).status).toBe(204);
+    expect((await call("/api/client-errors", json("POST", { where: "x", message: "y".repeat(401) }))).status).toBe(400);
+    const rows = await env.DB.prepare("SELECT tenant_id, target FROM audit_log WHERE action = 'client.error:offline-voice'").all();
+    expect(rows.results).toEqual([{ tenant_id: "dev-tenant", target: "Load failed | iPhone" }]);
+  });
+});
+
 describe("how long sessions are kept", () => {
   it("can be changed by the owner to an allowed value, and applies to new sessions", async () => {
     await call("/api/me");

@@ -136,3 +136,6 @@ export const settingsUpdateSchema = z.object({
 });
 /** Deleting the account needs the word typed out, so it cannot happen by a stray tap or request. */
 export const deleteAccountSchema = z.object({ confirm: z.literal("DELETE") });
+
+/** A technical failure on the person's device (never content), so it can be diagnosed without asking them to read it out. */
+export const clientErrorSchema = z.object({ where: z.string().max(40), message: z.string().max(400) });

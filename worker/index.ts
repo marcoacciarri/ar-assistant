@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import {
   consentKindSchema,
+  clientErrorSchema,
   createWorkSessionSchema,
   deleteAccountSchema,
   settingsUpdateSchema,
@@ -118,6 +119,14 @@ app.delete("/me", async (c) => {
   await db.deleteMyData();
   await deleteLogin(c.env.DB, c.get("identity").userId);
   console.log(JSON.stringify({ event: "account.deleted", workSessions: ids.length }));
+  return c.body(null, 204);
+});
+
+// A technical failure on the person's device, kept in their activity log so it can be diagnosed.
+app.post("/client-errors", async (c) => {
+  const parsed = clientErrorSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid body" }, 400);
+  await c.get("tenantDb").recordClientError(parsed.data.where, parsed.data.message);
   return c.body(null, 204);
 });
 

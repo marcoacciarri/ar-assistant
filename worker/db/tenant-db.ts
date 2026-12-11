@@ -100,6 +100,11 @@ export class TenantDb {
     return true;
   }
 
+  /** Records a technical failure reported by this person's device in the activity log. */
+  async recordClientError(where: string, message: string, now = Date.now()): Promise<void> {
+    await this.audit(`client.error:${where}`, message, now).run();
+  }
+
   /** How long new work sessions are kept. Sessions that already exist keep their date. */
   async setRetentionDays(days: number, now = Date.now()): Promise<void> {
     await this.db.batch([

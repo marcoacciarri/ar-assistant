@@ -11,7 +11,19 @@ export function OfflineVoiceSettings() {
     mutationFn: async () => {
       // Ask the phone not to clear this app's storage when space runs low.
       await navigator.storage?.persist?.().catch(() => false);
-      await loadSpeechModel(setProgress);
+      try {
+        await loadSpeechModel(setProgress);
+      } catch (error) {
+        // Record why, so the fault can be found without the person having to describe it.
+        const message = `${error instanceof Error ? error.message : String(error)} | ${navigator.userAgent}`.slice(0, 400);
+        void fetch("/api/client-errors", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ where: "offline-voice", message }),
+        }).catch(() => {});
+        throw error;
+      }
     },
     onSuccess: () => setDownloaded(true),
   });
@@ -40,6 +52,7 @@ export function OfflineVoiceSettings() {
       {download.isError && (
         <p className="message" role="alert">
           The download did not finish. Check your connection and try again.
+          <span className="error-detail">{download.error instanceof Error ? download.error.message : String(download.error)}</span>
         </p>
       )}
       {downloaded ? (
