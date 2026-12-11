@@ -5,6 +5,8 @@
  */
 export const SPEECH_MODEL = "onnx-community/whisper-tiny.en";
 export const SPEECH_MODEL_SIZE = "about 45 MB";
+/** Model files are asked of this app, which fetches them from Hugging Face (see /api/speech-model in the Worker). */
+export const SPEECH_MODEL_HOST = "/api/speech-model/";
 /** Whisper expects sound at this rate. */
 export const SPEECH_RATE = 16_000;
 

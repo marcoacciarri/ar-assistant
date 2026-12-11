@@ -122,6 +122,24 @@ app.delete("/me", async (c) => {
   return c.body(null, 204);
 });
 
+/**
+ * The on-device speech model, fetched from Hugging Face by this Worker and passed on.
+ * Phones ask this app instead of Hugging Face directly: a real iPhone refused the direct
+ * cross-site download ("Load failed"), and this way Hugging Face never sees the phone.
+ * Only files of the one published model can be asked for, so this is not an open relay.
+ */
+const SPEECH_MODEL_FILE = /^onnx-community\/whisper-tiny\.en\/resolve\/main\/[A-Za-z0-9_][A-Za-z0-9_.\-/]*$/;
+app.get("/speech-model/*", async (c) => {
+  const file = c.req.path.replace(/^.*?\/speech-model\//, "");
+  if (!SPEECH_MODEL_FILE.test(file) || file.includes("..")) return c.json({ error: "not found" }, 404);
+  const upstream = await fetch(`https://huggingface.co/${file}`, { headers: { "User-Agent": "ar-assistant" } });
+  if (!upstream.ok || !upstream.body) return c.json({ error: "model file unavailable" }, upstream.status === 404 ? 404 : 502);
+  const headers = new Headers({ "Content-Type": upstream.headers.get("Content-Type") ?? "application/octet-stream" });
+  const length = upstream.headers.get("Content-Length");
+  if (length) headers.set("Content-Length", length);
+  return new Response(upstream.body, { headers });
+});
+
 // A technical failure on the person's device, kept in their activity log so it can be diagnosed.
 app.post("/client-errors", async (c) => {
   const parsed = clientErrorSchema.safeParse(await c.req.json().catch(() => null));

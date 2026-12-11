@@ -2,9 +2,19 @@
 // Speech to text on the device, off the main thread so the screen stays responsive.
 // Sound comes in, text goes out; nothing here talks to this app's server.
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
-import { RUNTIME_FILES, SPEECH_MODEL, type WorkerReply, type WorkerRequest } from "./model";
+import { RUNTIME_FILES, SPEECH_MODEL, SPEECH_MODEL_HOST, type WorkerReply, type WorkerRequest } from "./model";
 
 env.allowLocalModels = false;
+env.remoteHost = `${self.location.origin}${SPEECH_MODEL_HOST}`;
+// A failed download says which file it was: "Load failed" alone has cost a day once already.
+env.fetch = async (input: string | URL, init?: RequestInit) => {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    const url = new URL(String(input), self.location.origin);
+    throw new Error(`${error instanceof Error ? error.message : String(error)} (${url.host}${url.pathname.slice(-60)})`, { cause: error });
+  }
+};
 const wasm = env.backends.onnx.wasm;
 if (wasm) {
   wasm.wasmPaths = RUNTIME_FILES;

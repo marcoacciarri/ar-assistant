@@ -105,6 +105,22 @@ describe("a technical failure reported by the device", () => {
   });
 });
 
+describe("the speech model relay", () => {
+  it("passes on only the one published model's files, and only to someone signed in", async () => {
+    await call("/api/me");
+    for (const path of [
+      "/api/speech-model/some-org/other-model/resolve/main/config.json",
+      "/api/speech-model/onnx-community/whisper-tiny.en/resolve/main/../../../other/resolve/main/x",
+      "/api/speech-model/onnx-community/whisper-tiny.en/tree/main",
+      "/api/speech-model/",
+    ]) {
+      expect((await call(path)).status, path).toBe(404);
+    }
+    const signedOut = await app.request("http://localhost/api/speech-model/onnx-community/whisper-tiny.en/resolve/main/config.json", {}, env);
+    expect(signedOut.status).toBe(401);
+  });
+});
+
 describe("how long sessions are kept", () => {
   it("can be changed by the owner to an allowed value, and applies to new sessions", async () => {
     await call("/api/me");

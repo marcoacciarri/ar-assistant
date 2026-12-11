@@ -39,8 +39,8 @@ export function OfflineVoiceSettings() {
       </p>
       {!downloaded && (
         <p className="note">
-          The download comes from Hugging Face, the public library where the model is published, which will see your
-          phone's internet address. It is a one-time download; use Wi-Fi if you can. Your voice is not sent anywhere.
+          It is a one-time download through this app; use Wi-Fi if you can. The model is an open one published on
+          Hugging Face. Your voice is not sent anywhere.
         </p>
       )}
       {download.isPending && (
