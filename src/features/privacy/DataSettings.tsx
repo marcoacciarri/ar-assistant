@@ -1,20 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { RETENTION_CHOICES } from "../../../contracts";
-import { offlinePersister } from "../../shared/lib/offline-cache";
+import { apiResponse } from "../../shared/lib/api";
+import { forgetDevice } from "../../shared/lib/device-data";
 import { PrivacyNotice } from "../../shared/ui/PrivacyNotice";
-import { appConfigQueryOptions, useAuth } from "../auth";
-
-/** A same-origin JSON request whose answer has no body worth reading. */
-async function send(method: string, path: string, body: unknown) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status})`);
-}
+import { appConfigQueryOptions, meQueryOptions, useAuth } from "../auth";
 
 /** The Account screen's "Your data" section: how long things are kept, a copy of everything, and deleting the account. */
 export function DataSettings() {
@@ -23,16 +13,14 @@ export function DataSettings() {
   const contact = useQuery(appConfigQueryOptions).data?.privacyContact ?? null;
 
   const retention = useMutation({
-    mutationFn: (retentionDays: number) => send("PUT", "/settings", { retentionDays }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
+    mutationFn: (retentionDays: number) => apiResponse("/settings", { method: "PUT", body: JSON.stringify({ retentionDays }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryOptions.queryKey }),
   });
 
   // Fetched and handed over as a file, because an installed app has no "save link as".
   const download = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/me/export", { credentials: "same-origin" });
-      if (!res.ok) throw new Error("Could not prepare the file");
-      const url = URL.createObjectURL(await res.blob());
+      const url = URL.createObjectURL(await (await apiResponse("/me/export")).blob());
       const link = document.createElement("a");
       link.href = url;
       link.download = "ar-assistant-my-data.json";
@@ -44,10 +32,10 @@ export function DataSettings() {
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
   const remove = useMutation({
-    mutationFn: () => send("DELETE", "/me", { confirm: "DELETE" }),
+    mutationFn: () => apiResponse("/me", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
     onSuccess: async () => {
       queryClient.clear();
-      await offlinePersister.removeClient();
+      await forgetDevice();
       window.location.assign("/");
     },
   });
@@ -61,7 +49,8 @@ export function DataSettings() {
       </label>
       <select
         id="retention-days"
-        value={tenant.retentionDays}
+        // The choice just made shows while it is being saved, instead of snapping back to the old one.
+        value={retention.isPending ? retention.variables : tenant.retentionDays}
         disabled={role !== "owner" || retention.isPending}
         onChange={(e) => retention.mutate(Number(e.target.value))}
       >

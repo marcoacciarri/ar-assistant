@@ -13,7 +13,7 @@ const LivePage = lazy(() => import("../features/live-session").then((m) => ({ de
 const HistoryPage = lazy(() => import("../features/sessions-history").then((m) => ({ default: m.HistoryPage })));
 
 function Shell() {
-  const { signOut, tenantId } = useAuth();
+  const { signOut, signingOut, signOutFailed, tenantId } = useAuth();
   const online = useOnline();
   // Load the list of sessions in the background on every start with a connection, so
   // the History screen opens later with no signal even if it was not visited this time.
@@ -29,10 +29,15 @@ function Shell() {
           <BrandMark />
           AR Assistant
         </span>
-        <button type="button" className="button secondary small" onClick={() => void signOut()}>
-          Sign out
+        <button type="button" className="button secondary small" disabled={signingOut} onClick={signOut}>
+          {signingOut ? "Signing out…" : "Sign out"}
         </button>
       </header>
+      {signOutFailed && (
+        <p className="offline-bar" role="alert">
+          Could not sign out, so you are still signed in. Check your connection and try again.
+        </p>
+      )}
       {!online && (
         <p className="offline-bar" role="status">
           You are offline. Saved sessions and their steps still work; the assistant needs a connection to answer questions.

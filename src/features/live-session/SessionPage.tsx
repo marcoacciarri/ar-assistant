@@ -247,6 +247,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
     enabled: Boolean(voice.error),
     staleTime: 60_000,
     retry: false,
+    meta: { persist: false },
   });
 
   // After every finished turn, fetch the saved conversation again so the copy on this device is current.

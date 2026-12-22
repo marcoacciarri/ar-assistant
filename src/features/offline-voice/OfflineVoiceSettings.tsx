@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { apiResponse } from "../../shared/lib/api";
 import { SPEECH_MODEL_SIZE, speechModelDownloaded } from "./model";
 import { loadSpeechModel, removeSpeechModel } from "./speechEngine";
 
@@ -16,12 +17,7 @@ export function OfflineVoiceSettings() {
       } catch (error) {
         // Record why, so the fault can be found without the person having to describe it.
         const message = `${error instanceof Error ? error.message : String(error)} | ${navigator.userAgent}`.slice(0, 400);
-        void fetch("/api/client-errors", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ where: "offline-voice", message }),
-        }).catch(() => {});
+        void apiResponse("/client-errors", { method: "POST", body: JSON.stringify({ where: "offline-voice", message }) }).catch(() => {});
         throw error;
       }
     },

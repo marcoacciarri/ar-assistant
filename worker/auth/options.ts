@@ -37,6 +37,10 @@ export function buildAuthOptions({ database, secret, origin, registration, sendC
     // Counted in D1, because a Worker's memory is not shared between requests.
     rateLimit: { enabled: isHttps, storage: "database" },
     advanced: {
+      // Cloudflare puts the visitor's real address in this header and overwrites anything
+      // the visitor sends under that name. Without it the library finds no address it can
+      // trust and counts everybody's sign-in attempts together, as one visitor.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
       useSecureCookies: isHttps,
       defaultCookieAttributes: { httpOnly: true, sameSite: "strict" },
       // Without this the reply would take longer when an email is really sent,

@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { planResponseSchema, transcriptSchema, workSessionListSchema, workSessionSchema, type CreateWorkSession } from "../../../contracts";
-import { api } from "../../shared/lib/api";
+import { api, ApiError, apiResponse } from "../../shared/lib/api";
+import { forgetSessionOnDevice } from "../../shared/lib/device-data";
 
 // Keys start with the tenant so one tenant's cached data can never be shown to another.
 const keys = {
@@ -49,11 +50,14 @@ export function useDeleteWorkSession(tenantId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`/api/work-sessions/${encodeURIComponent(id)}`, { method: "DELETE", credentials: "same-origin" });
-      if (!res.ok && res.status !== 404) throw new Error(`Could not delete (${res.status})`);
+      // Already gone on the server counts as deleted.
+      await apiResponse(`/work-sessions/${encodeURIComponent(id)}`, { method: "DELETE" }).catch((error: unknown) => {
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      });
       return id;
     },
     onSuccess: (id) => {
+      void forgetSessionOnDevice(id);
       queryClient.removeQueries({ queryKey: keys.one(tenantId, id) });
       // Gone from the list at once, not after the next refresh.
       queryClient.setQueryData(workSessionsQueryOptions(tenantId).queryKey, (list) => list?.filter((s) => s.id !== id));

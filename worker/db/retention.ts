@@ -11,6 +11,7 @@ export const AUDIT_LOG_DAYS = 365;
  *   conversation text, step plan and technical voice events.
  * - Audit records older than a year go.
  * - Expired logins and used-up sign-in codes go.
+ * - Sign-in attempt counters (filed under the visitor's network address) untouched for a day go.
  *
  * Each session's Durable Object deletes its own copy at the same moment (SessionAgent.expire).
  */
@@ -23,6 +24,7 @@ export async function purgeExpired(db: D1Database, now = Date.now()) {
     db.prepare("DELETE FROM audit_log WHERE created_at <= ?").bind(now - AUDIT_LOG_DAYS * DAY_MS),
     db.prepare('DELETE FROM "session" WHERE "expiresAt" <= ?').bind(iso),
     db.prepare('DELETE FROM "verification" WHERE "expiresAt" <= ?').bind(iso),
+    db.prepare('DELETE FROM "rateLimit" WHERE "lastRequest" <= ?').bind(now - DAY_MS),
   ]);
   return {
     workSessions: (expired?.results[0] as { n: number } | undefined)?.n ?? 0,

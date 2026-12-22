@@ -50,9 +50,24 @@ test("create an account with a passkey, start a session, sign out and back in", 
   await page.getByRole("link", { name: "History" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Fix the tap" })).toBeVisible();
 
+  // Signing out wipes what this device kept for offline use, not only the login.
+  await page.evaluate(() => localStorage.setItem("plan-progress:some-session", '{"current":1,"done":false}'));
   await page.getByRole("button", { name: "Sign out" }).click();
   const signIn = page.getByRole("button", { name: "Sign in with a passkey" });
   await expect(signIn).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("plan-progress:some-session"))).toBeNull();
+  const kept = await page.evaluate(
+    () =>
+      new Promise<unknown[]>((resolve) => {
+        const open = indexedDB.open("keyval-store");
+        open.onsuccess = () => {
+          const all = open.result.transaction("keyval").objectStore("keyval").getAll();
+          all.onsuccess = () => resolve(all.result);
+        };
+      }),
+  );
+  // At most the note that nobody is signed in; never the previous person's sessions.
+  expect(JSON.stringify(kept)).not.toContain("Fix the tap");
 
   await signIn.click();
   await expect(page.getByRole("heading", { name: "What's the job?" })).toBeVisible();

@@ -1,13 +1,12 @@
 import { onlineManager, type Query } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import { del, get, set } from "idb-keyval";
-import { ApiError } from "./api";
 
 /**
  * A copy of what the app last loaded (your sessions, their conversations and steps),
  * kept in this browser's own storage so those screens open with no signal. It holds
- * only the signed-in person's data, is removed on sign-out, and is ignored once it is
- * a week old. Private-browsing modes that refuse storage simply get no offline copy.
+ * only the signed-in person's data, is removed on sign-out (see device-data.ts), and is
+ * ignored once it is a week old. Private-browsing modes that refuse storage simply get no offline copy.
  */
 const KEY = "query-cache";
 export const OFFLINE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -25,11 +24,11 @@ export const persistOptions = {
   dehydrateOptions: {
     // Keep whatever was last loaded, even if a later refresh failed for lack of signal:
     // the library's default would drop it at exactly the moment it is needed. Not kept:
-    // the AI service's momentary health, and anything the server has since refused as "not signed in".
+    // queries that say so themselves with `meta: { persist: false }` (momentary states,
+    // and things that already have their own place in storage), and the answer "nobody is
+    // signed in", which must be asked afresh on every start or a new login would not be noticed.
     shouldDehydrateQuery: (query: Query) =>
-      query.state.data !== undefined &&
-      query.queryKey[0] !== "ai-status" &&
-      !(query.state.error instanceof ApiError && query.state.error.status === 401),
+      query.state.data !== undefined && query.meta?.persist !== false && !(query.queryKey[0] === "me" && query.state.data === null),
   },
 };
 
