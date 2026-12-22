@@ -1,6 +1,8 @@
 import type { ConsentKind, Plan, TranscriptEntry, VoiceDiagnostics, WorkSession } from "../../contracts";
 
 const DAY_MS = 86_400_000;
+/** No single saved line is longer than this, whoever sent it. The assistant's answers are far shorter. */
+const MAX_TRANSCRIPT_LINE_CHARS = 4000;
 
 type WorkSessionRow = {
   id: string;
@@ -234,7 +236,7 @@ export class TenantDb {
         `INSERT INTO transcript_entries (id, tenant_id, session_id, role, text, created_at)
          SELECT ?, tenant_id, id, ?, ?, ? FROM work_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?`,
       )
-      .bind(crypto.randomUUID(), role, text, now, sessionId, this.tenantId, this.userId)
+      .bind(crypto.randomUUID(), role, text.slice(0, MAX_TRANSCRIPT_LINE_CHARS), now, sessionId, this.tenantId, this.userId)
       .run();
   }
 

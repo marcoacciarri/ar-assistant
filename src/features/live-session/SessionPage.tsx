@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  MAX_TYPED_CHARS,
   aiStatusSchema,
   answeredByMessageSchema,
   cameraRequestMessageSchema,
@@ -472,7 +473,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
           type="text"
           placeholder={voice.connected ? "Or type here" : "Type a question for later"}
           autoComplete="off"
-          maxLength={500}
+          maxLength={MAX_TYPED_CHARS}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
         />

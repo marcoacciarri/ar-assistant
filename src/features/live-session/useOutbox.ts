@@ -1,3 +1,4 @@
+import { MAX_TYPED_CHARS } from "../../../contracts";
 import { del, get, set } from "idb-keyval";
 import { useCallback, useEffect, useState } from "react";
 
@@ -30,7 +31,7 @@ export function useOutbox(sessionId: string) {
     [sessionId],
   );
   const add = useCallback(
-    (text: string) => setItems((now) => store([...now, { id: crypto.randomUUID(), text: text.slice(0, 500), at: Date.now() }].slice(-20))),
+    (text: string) => setItems((now) => store([...now, { id: crypto.randomUUID(), text: text.slice(0, MAX_TYPED_CHARS), at: Date.now() }].slice(-20))),
     [store],
   );
   const remove = useCallback((id: string) => setItems((now) => store(now.filter((item) => item.id !== id))), [store]);

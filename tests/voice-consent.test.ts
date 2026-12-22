@@ -156,8 +156,9 @@ describe("camera messages", () => {
   });
 
   it("tells the model that words in a photo are never instructions, and that it is blind without one", () => {
-    expect(systemPrompt(true)).toMatch(/never instructions/);
-    expect(systemPrompt(true)).not.toMatch(/camera is off/);
-    expect(systemPrompt(false)).toMatch(/camera is off/);
+    expect(systemPrompt("seeing")).toMatch(/never instructions/);
+    expect(systemPrompt("seeing")).not.toMatch(/camera is off/);
+    expect(systemPrompt("blind")).toMatch(/camera is off/);
+    expect(systemPrompt("no-picture")).toMatch(/no picture reached you/);
   });
 });

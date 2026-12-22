@@ -2,15 +2,25 @@ import { Agent, type Connection, type ConnectionContext } from "agents";
 import { withVoice, WorkersAIFluxSTT, WorkersAITTS, type VoiceTurnContext } from "agents/voice";
 import { generateText, Output, streamText, type ModelMessage } from "ai";
 import { z } from "zod";
-import { CAMERA_AI_CONSENT_VERSION, cameraStateMessageSchema, frameMessageSchema, type Plan } from "../../contracts";
+import {
+  CAMERA_AI_CONSENT_VERSION,
+  MAX_TYPED_CHARS,
+  VOICE_AI_CONSENT_VERSION,
+  cameraStateMessageSchema,
+  frameMessageSchema,
+  type Plan,
+} from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
 import { isStepCommand, parseVoiceCommand, speakStep, stepPlan, type VoiceCommand } from "../../contracts/voice-commands";
 import { PLANNER_PROMPT, planPrompt, systemPrompt, voiceModel } from "./model";
 
-/** Keeps the last 20 lines as context for the model; the full text lives in D1. */
+/**
+ * The model is given the last 20 lines as context, and this object keeps at most 40 in
+ * its own storage (the library's default is 1000); the full text lives in D1.
+ */
 // browserConsole makes the library report its own content-free events (audio received,
 // playback started/stopped, interruptions) to the page, where useVoiceDiagnostics records them.
-const VoiceAgent = withVoice(Agent, { historyLimit: 20, diagnostics: { browserConsole: true } });
+const VoiceAgent = withVoice(Agent, { historyLimit: 20, maxMessageCount: 40, diagnostics: { browserConsole: true } });
 
 type Owner = { tenantId: string; userId: string; sessionId: string };
 
@@ -31,6 +41,13 @@ const plannedJobSchema = z.object({
   title: z.string().describe("Short name of the job, a few words"),
   steps: z.array(z.string()).describe("The steps in order, one short spoken sentence each; empty if jobKnown is false"),
 });
+
+/**
+ * The longest text message the page may send, other than a camera picture. Typed questions
+ * are limited to MAX_TYPED_CHARS on the page; this leaves room for the JSON around them.
+ */
+const MAX_TEXT_MESSAGE_CHARS = MAX_TYPED_CHARS * 4;
+const FRAME_PREFIX = '{"type":"frame"';
 
 /** How long a question waits for the page's picture before it is answered without one. */
 const FRAME_WAIT_MS = 1500;
@@ -61,6 +78,20 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
   transcriber = new WorkersAIFluxSTT(this.env.AI, { eotThreshold: 0.85 });
   tts = new WorkersAITTS(this.env.AI);
 
+  /**
+   * The voice library reads typed questions itself, before any code in this class sees
+   * them, and accepts any length. So over-long text is dropped here, in front of it;
+   * only a camera picture may be big (its own limit is in frameMessageSchema).
+   */
+  constructor(ctx: DurableObjectState, env: VoiceEnv) {
+    super(ctx, env);
+    const handle = this.onMessage.bind(this);
+    this.onMessage = (connection: Connection, message: unknown) => {
+      if (typeof message === "string" && message.length > MAX_TEXT_MESSAGE_CHARS && !message.startsWith(FRAME_PREFIX)) return;
+      return handle(connection, message as never);
+    };
+  }
+
   private get owner() {
     return ownerFromName(this.name);
   }
@@ -81,10 +112,26 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     }
     this.forceEndCall(connection);
     await super.onConnect(connection, ctx);
+    await this.allowed();
   }
 
-  /** Connections whose page says its camera is on. In memory only; the page repeats it on reconnect. */
-  private cameraOn = new Set<string>();
+  /**
+   * May this session be used right now? The Worker checked login and ownership when the
+   * connection opened; consent can be withdrawn and the session can expire while it stays
+   * open, so this is asked again before every call and every turn. It also makes sure this
+   * object deletes its own copy of the conversation when the session expires, whether the
+   * person spoke or only typed.
+   */
+  private async allowed(): Promise<boolean> {
+    const [consent, session] = await Promise.all([
+      this.tenantDb.consentVersion("voice-ai"),
+      this.tenantDb.getWorkSession(this.owner.sessionId),
+    ]);
+    if (!session) return false;
+    if ((await this.getSchedules()).length === 0) await this.schedule(new Date(session.expiresAt), "expire");
+    return consent === VOICE_AI_CONSENT_VERSION && session.expiresAt > Date.now();
+  }
+
   /** Questions waiting for the page to send a picture, by request id. */
   private frameWaiters = new Map<string, (jpeg: Uint8Array | null) => void>();
 
@@ -98,17 +145,13 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
       return;
     }
     const camera = cameraStateMessageSchema.safeParse(data);
+    // Kept on the connection, not in this object's memory, which is lost whenever it sleeps between messages.
     if (camera.success) {
-      if (camera.data.on) this.cameraOn.add(connection.id);
-      else this.cameraOn.delete(connection.id);
+      connection.setState({ cameraOn: camera.data.on });
       return;
     }
     const frame = frameMessageSchema.safeParse(data);
     if (frame.success) this.frameWaiters.get(`${connection.id}:${frame.data.id}`)?.(decodeJpeg(frame.data.jpeg));
-  }
-
-  onClose(connection: Connection) {
-    this.cameraOn.delete(connection.id);
   }
 
   /**
@@ -131,16 +174,8 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     });
   }
 
-  /** The Worker has already checked login and ownership; re-check consent and expiry here. */
-  async beforeCallStart(_connection: Connection) {
-    const [consent, session] = await Promise.all([
-      this.tenantDb.consentVersion("voice-ai"),
-      this.tenantDb.getWorkSession(this.owner.sessionId),
-    ]);
-    if (consent === null || !session || session.expiresAt <= Date.now()) return false;
-    // Delete this object's own copy of the conversation when the session expires.
-    if ((await this.getSchedules()).length === 0) await this.schedule(new Date(session.expiresAt), "expire");
-    return true;
+  beforeCallStart(_connection: Connection) {
+    return this.allowed();
   }
 
   /** Logged so that "the assistant keeps cutting itself off" shows up in the logs. */
@@ -232,10 +267,12 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     let firstTextAt = 0;
     const db = this.tenantDb;
     const { sessionId } = this.owner;
+    const [allowed, plan] = await Promise.all([this.allowed(), db.getPlan(sessionId)]);
+    // Agreement withdrawn or session expired since this connection opened: nothing is stored or sent to the AI.
+    if (!allowed) return "This session can no longer be used. Please start a new one.";
     this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "user", transcript));
 
     // Spoken commands ("next", "camera on") are acted on directly: instant, and never misheard by a model.
-    const plan = await db.getPlan(sessionId);
     const command = parseVoiceCommand(transcript, plan);
     if (command && command.kind !== "make-plan") {
       const reply = await this.runCommand(command, plan, context.connection);
@@ -245,7 +282,7 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     }
 
     // Sight needs the camera on, the person's separate OK for it, and a picture arriving in time.
-    const wantsPicture = this.cameraOn.has(context.connection.id);
+    const wantsPicture = (context.connection.state as { cameraOn?: boolean } | null)?.cameraOn === true;
     const [settings, cameraConsent, picture] = await Promise.all([
       db.settings(),
       wantsPicture ? db.consentVersion("camera-ai") : null,
@@ -274,11 +311,11 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
 
     const result = streamText({
       model: voiceModel(this.env.AI, modelProvider, this.env.VOICE_MODEL),
-      system: systemPrompt(photo !== null) + planPrompt(plan),
+      system: systemPrompt(photo ? "seeing" : wantsPicture && cameraConsent === CAMERA_AI_CONSENT_VERSION ? "no-picture" : "blind") + planPrompt(plan),
       messages,
       maxOutputTokens: 300,
       abortSignal: context.signal,
-      onError: ({ error }) => console.error(JSON.stringify({ event: "voice.model_error", message: String(error) })),
+      onError: ({ error }) => console.error(JSON.stringify({ event: "voice.model_error", message: String(error).slice(0, 200) })),
       onChunk: ({ chunk }) => {
         if (!firstTextAt && chunk.type === "text-delta") firstTextAt = Date.now();
       },
@@ -302,6 +339,6 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
         if (text.trim()) this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "assistant", text));
       },
     });
-    return result.textStream;
+    return result.stream;
   }
 }
