@@ -56,16 +56,14 @@ test("create an account with a passkey, start a session, sign out and back in", 
   const signIn = page.getByRole("button", { name: "Sign in with a passkey" });
   await expect(signIn).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("plan-progress:some-session"))).toBeNull();
-  const kept = await page.evaluate(
-    () =>
-      new Promise<unknown[]>((resolve) => {
-        const open = indexedDB.open("keyval-store");
-        open.onsuccess = () => {
-          const all = open.result.transaction("keyval").objectStore("keyval").getAll();
-          all.onsuccess = () => resolve(all.result);
-        };
-      }),
-  );
+  // (As text, because this file is checked without the browser's own types.)
+  const kept = await page.evaluate(`new Promise((resolve) => {
+    const open = indexedDB.open("keyval-store");
+    open.onsuccess = () => {
+      const all = open.result.transaction("keyval").objectStore("keyval").getAll();
+      all.onsuccess = () => resolve(all.result);
+    };
+  })`);
   // At most the note that nobody is signed in; never the previous person's sessions.
   expect(JSON.stringify(kept)).not.toContain("Fix the tap");
 

@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { SPEECH_MODEL_REVISION } from "../contracts/speech-model";
 import { TenantDb } from "../worker/db/tenant-db";
 import { purgeExpired } from "../worker/db/retention";
 import app from "../worker/index";
@@ -109,14 +110,16 @@ describe("the speech model relay", () => {
   it("passes on only the one published model's files, and only to someone signed in", async () => {
     await call("/api/me");
     for (const path of [
-      "/api/speech-model/some-org/other-model/resolve/main/config.json",
-      "/api/speech-model/onnx-community/whisper-tiny.en/resolve/main/../../../other/resolve/main/x",
+      `/api/speech-model/some-org/other-model/resolve/${SPEECH_MODEL_REVISION}/config.json`,
+      `/api/speech-model/onnx-community/whisper-tiny.en/resolve/${SPEECH_MODEL_REVISION}/../../../other/resolve/${SPEECH_MODEL_REVISION}/x`,
       "/api/speech-model/onnx-community/whisper-tiny.en/tree/main",
+      // Not the pinned version: whatever is newest on the model's page is never fetched.
+      "/api/speech-model/onnx-community/whisper-tiny.en/resolve/main/config.json",
       "/api/speech-model/",
     ]) {
       expect((await call(path)).status, path).toBe(404);
     }
-    const signedOut = await app.request("http://localhost/api/speech-model/onnx-community/whisper-tiny.en/resolve/main/config.json", {}, env);
+    const signedOut = await app.request(`http://localhost/api/speech-model/onnx-community/whisper-tiny.en/resolve/${SPEECH_MODEL_REVISION}/config.json`, {}, env);
     expect(signedOut.status).toBe(401);
   });
 });

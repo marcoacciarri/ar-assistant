@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { speechModelDownloaded } from "./model";
 import { listenForPhrases } from "./phrases";
 import { loadSpeechModel, transcribe } from "./speechEngine";
-import { useBrowserSpeech } from "./useBrowserSpeech";
 
-export type OfflineEars = {
-  /** "device": the downloaded model. "browser": the phone's own recognition, which may need the network. */
-  engine: "device" | "browser";
-  state: "unsupported" | "off" | "starting" | "listening" | "failed";
+type OfflineEars = {
+  /** False until the speech model has been downloaded on this device (Account screen). */
+  available: boolean;
+  state: "off" | "starting" | "listening" | "failed";
   start: () => void;
   stop: () => void;
 };
@@ -16,10 +15,11 @@ export type OfflineEars = {
 const ECHO_MS = 800;
 
 /**
- * Hears short spoken phrases while the assistant cannot be reached. With the speech
- * model downloaded it runs entirely on the phone; otherwise it falls back to the
- * phone's built-in recognition. Starts only from the person's own tap, never hears the
- * phone's own voice as theirs, and stops when the screen is left.
+ * Hears short spoken phrases while the assistant cannot be reached, entirely on the
+ * phone, using the downloaded speech model; without the model there is no offline
+ * listening (the phone's built-in recognition would send the sound to its maker).
+ * Starts only from the person's own tap, never hears the phone's own voice as theirs,
+ * and stops when the screen is left.
  */
 export function useOfflineEars(onHeard: (said: string) => void): OfflineEars {
   const heard = useRef(onHeard);
@@ -34,50 +34,45 @@ export function useOfflineEars(onHeard: (said: string) => void): OfflineEars {
     return Date.now() - lastSpoke.current < ECHO_MS;
   }, []);
 
-  const browser = useBrowserSpeech(
-    useCallback(
-      (said: string) => {
-        if (!phoneIsTalking()) heard.current(said);
-      },
-      [phoneIsTalking],
-    ),
-  );
-
-  const [onDevice] = useState(speechModelDownloaded);
+  const [available] = useState(speechModelDownloaded);
   const [state, setState] = useState<OfflineEars["state"]>("off");
   const stopListening = useRef<(() => void) | null>(null);
-  const wanted = useRef(false);
+  // Each start gets a number; stopping, or starting again, makes every earlier number stale.
+  // Getting ready takes seconds, and a start that finishes after it was stopped must let go
+  // of the microphone instead of becoming a second, unstoppable listener.
+  const run = useRef(0);
 
   const stop = useCallback(() => {
-    wanted.current = false;
+    run.current++;
     stopListening.current?.();
     stopListening.current = null;
     setState((current) => (current === "failed" ? current : "off"));
   }, []);
 
   const start = useCallback(() => {
-    wanted.current = true;
+    stop();
+    const mine = run.current;
+    const current = () => run.current === mine;
     setState("starting");
     void (async () => {
       try {
         await loadSpeechModel();
+        if (!current()) return;
         const release = await listenForPhrases((audio) => {
           void transcribe(audio).then((said) => {
-            if (said && wanted.current && !phoneIsTalking()) heard.current(said);
+            if (said && current() && !phoneIsTalking()) heard.current(said);
           });
         }, phoneIsTalking);
-        if (!wanted.current) return release();
+        if (!current()) return release();
         stopListening.current = release;
         setState("listening");
       } catch {
-        wanted.current = false;
-        setState("failed");
+        if (current()) setState("failed");
       }
     })();
-  }, [phoneIsTalking]);
+  }, [phoneIsTalking, stop]);
 
   useEffect(() => stop, [stop]);
 
-  if (onDevice) return { engine: "device", state, start, stop };
-  return { engine: "browser", state: browser.state, start: browser.start, stop: browser.stop };
+  return { available, state, start, stop };
 }

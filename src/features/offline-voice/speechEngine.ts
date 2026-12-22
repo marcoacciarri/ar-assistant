@@ -1,7 +1,15 @@
 // "?worker&url": the build bundles the worker and its speech library into their own file and gives its address.
 // oxlint-disable-next-line import/default -- the linter cannot see that the build tool provides this export
 import workerUrl from "./stt.worker?worker&url";
-import { markSpeechModelDownloaded, RUNTIME_FILES, speechModelDownloaded, type WorkerReply, type WorkerRequest } from "./model";
+import {
+  markSpeechModelDownloaded,
+  MODEL_CACHE,
+  RUNTIME_FILES,
+  speechModelDownloaded,
+  speechModelOutdated,
+  type WorkerReply,
+  type WorkerRequest,
+} from "./model";
 
 type Progress = (fraction: number) => void;
 
@@ -15,6 +23,7 @@ let nextId = 1;
 const waiting = new Map<number, (text: string) => void>();
 const watchers = new Set<Progress>();
 
+const dropModelFiles = () => ("caches" in globalThis ? caches.delete(MODEL_CACHE).catch(() => false) : Promise.resolve(false));
 
 /**
  * The app files offline listening needs, for the service worker to keep (see
@@ -42,33 +51,36 @@ export function loadSpeechModel(onProgress?: Progress): Promise<void> {
   const done = () => {
     if (onProgress) watchers.delete(onProgress);
   };
-  ready ??= new Promise<void>((resolve, reject) => {
-    const engine = start();
-    const listen = (event: MessageEvent<WorkerReply>) => {
-      if (event.data.type !== "ready" && event.data.type !== "failed") return;
-      engine.removeEventListener("message", listen);
-      if (event.data.type === "ready") {
-        markSpeechModelDownloaded(true);
-        resolve();
-      } else {
-        ready = null;
-        reject(new Error(event.data.message));
-      }
-    };
-    engine.addEventListener("message", listen);
-    // A worker that cannot even start (blocked, out of memory) says so here, not in a message.
-    engine.addEventListener(
-      "error",
-      (event) => {
-        engine.removeEventListener("message", listen);
-        worker = null;
-        ready = null;
-        reject(new Error(`worker: ${event.message || "could not start"}`));
-      },
-      { once: true },
-    );
-    engine.postMessage({ type: "load" } satisfies WorkerRequest);
-  });
+  ready ??= (speechModelOutdated() ? dropModelFiles() : Promise.resolve(false)).then(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const engine = start();
+        const listen = (event: MessageEvent<WorkerReply>) => {
+          if (event.data.type !== "ready" && event.data.type !== "failed") return;
+          engine.removeEventListener("message", listen);
+          if (event.data.type === "ready") {
+            markSpeechModelDownloaded(true);
+            resolve();
+          } else {
+            ready = null;
+            reject(new Error(event.data.message));
+          }
+        };
+        engine.addEventListener("message", listen);
+        // A worker that cannot even start (blocked, out of memory) says so here, not in a message.
+        engine.addEventListener(
+          "error",
+          (event) => {
+            engine.removeEventListener("message", listen);
+            worker = null;
+            ready = null;
+            reject(new Error(`worker: ${event.message || "could not start"}`));
+          },
+          { once: true },
+        );
+        engine.postMessage({ type: "load" } satisfies WorkerRequest);
+      }),
+  );
   return ready.finally(done);
 }
 
@@ -81,12 +93,16 @@ export function transcribe(audio: Float32Array): Promise<string> {
   });
 }
 
-/** Removes the downloaded model from this device and stops the worker. */
+/**
+ * Removes the downloaded model from this device and stops the worker. The engine that ran
+ * it (kept by the service worker) goes at the next start of the app, once it is no longer
+ * on the list of files to keep.
+ */
 export async function removeSpeechModel() {
   worker?.terminate();
   worker = null;
   ready = null;
   waiting.clear();
   markSpeechModelDownloaded(false);
-  if ("caches" in window) await caches.delete("transformers-cache").catch(() => false);
+  await dropModelFiles();
 }

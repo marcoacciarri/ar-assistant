@@ -16,6 +16,7 @@ import { installDirectPlayback } from "./directPlayback";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useOnline } from "../../shared/hooks/useOnline";
 import { useWakeLock } from "../../shared/hooks/useWakeLock";
+import { forgetPendingProgress } from "../../shared/lib/device-data";
 import { speak } from "../../shared/lib/speak";
 import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon } from "../../shared/ui/icons";
 import { useAuth } from "../auth";
@@ -157,7 +158,7 @@ function Conversation({ sessionId }: { sessionId: string }) {
 
   // With no connection the steps can still be moved through: by the buttons, or by voice
   // where the phone can recognise speech by itself.
-  const moveLocally = useLocalSteps(tenantId, sessionId, plan, online);
+  const moveLocally = useLocalSteps(tenantId, sessionId, plan, online && voice.connected);
   // Anything else said offline that looks like a real sentence is kept as a question for later.
   const outbox = useOutbox(sessionId);
   const [lastHeard, setLastHeard] = useState("");
@@ -214,7 +215,11 @@ function Conversation({ sessionId }: { sessionId: string }) {
 
     // The plan was made or moved by voice: the step card follows.
     const planned = planMessageSchema.safeParse(lastCustomMessage);
-    if (planned.success) return void queryClient.setQueryData(planQueryOptions(tenantId, sessionId).queryKey, planned.data.plan);
+    if (planned.success) {
+      // The server's word is newer than any step position still waiting to be sent from this device.
+      forgetPendingProgress(sessionId);
+      return void queryClient.setQueryData(planQueryOptions(tenantId, sessionId).queryKey, planned.data.plan);
+    }
 
     // "Camera on" / "camera off", said aloud.
     const cameraRequest = cameraRequestMessageSchema.safeParse(lastCustomMessage);
@@ -336,7 +341,13 @@ function Conversation({ sessionId }: { sessionId: string }) {
         // Connected: the assistant moves the step and says it. Otherwise the phone does both itself.
         <PlanCard plan={plan} onCommand={(say) => (voice.connected ? voice.sendText(say) : moveLocally({ kind: say }))} />
       )}
-      {unreachable && offlineEars.state !== "unsupported" && (
+      {unreachable && !offlineEars.available && (
+        <p className="note">
+          To use your voice with no signal, download "Voice without signal" on the Account screen while you are
+          online. Until then the step buttons work, and typed questions are saved for later.
+        </p>
+      )}
+      {unreachable && offlineEars.available && (
         <div className="offline-voice">
           {offlineEars.state === "listening" || offlineEars.state === "starting" ? (
             <button type="button" className="button secondary" onClick={offlineEars.stop}>
@@ -352,14 +363,8 @@ function Conversation({ sessionId }: { sessionId: string }) {
           <p className="note" role="status">
             {offlineEars.state === "listening" &&
               (lastHeard ? `Heard: "${lastHeard}"` : 'Listening on this phone only. Say "next", "back" or "repeat", or ask something to save it for later.')}
-            {offlineEars.state === "failed" &&
-              (offlineEars.engine === "device"
-                ? "Could not start listening. Check that the microphone is allowed, or use the buttons."
-                : 'This phone cannot recognise speech without a connection. Download "Voice without signal" on the Account screen when you are online, or use the buttons.')}
-            {offlineEars.state === "off" &&
-              (offlineEars.engine === "device"
-                ? "Understands you on this phone itself. Nothing is sent anywhere."
-                : 'Uses the phone\'s own speech recognition, which may not work without signal. For a reliable one, download "Voice without signal" on the Account screen.')}
+            {offlineEars.state === "failed" && "Could not start listening. Check that the microphone is allowed, or use the buttons."}
+            {offlineEars.state === "off" && "Understands you on this phone itself. Nothing is sent anywhere."}
           </p>
         </div>
       )}

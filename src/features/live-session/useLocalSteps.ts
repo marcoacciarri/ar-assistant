@@ -11,9 +11,9 @@ import { planQueryOptions } from "../sessions-history";
  * Moving through the steps when the assistant cannot be reached (no signal, or not
  * connected yet): the step card changes at once, the step is read out by the phone's
  * own voice, and where you got to is remembered on the device and sent to the server
- * as soon as there is a connection again.
+ * as soon as it can be reached again.
  */
-export function useLocalSteps(tenantId: string, sessionId: string, plan: Plan | null, online: boolean) {
+export function useLocalSteps(tenantId: string, sessionId: string, plan: Plan | null, reachable: boolean) {
   const queryClient = useQueryClient();
 
   const sync = useCallback(async () => {
@@ -37,9 +37,11 @@ export function useLocalSteps(tenantId: string, sessionId: string, plan: Plan | 
     }
   }, [queryClient, tenantId, sessionId]);
 
+  // "Reachable" is the live connection being up, not the phone claiming to be online:
+  // phones in flight mode do not always admit to being offline.
   useEffect(() => {
-    if (online) void sync();
-  }, [online, sync]);
+    if (reachable) void sync();
+  }, [reachable, sync]);
 
   return useCallback(
     (command: StepCommand) => {

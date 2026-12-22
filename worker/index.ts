@@ -1,3 +1,4 @@
+import { SPEECH_MODEL, SPEECH_MODEL_REVISION } from "../contracts/speech-model";
 import { getAgentByName } from "agents";
 import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
@@ -126,9 +127,10 @@ app.delete("/me", async (c) => {
  * The on-device speech model, fetched from Hugging Face by this Worker and passed on.
  * Phones ask this app instead of Hugging Face directly: a real iPhone refused the direct
  * cross-site download ("Load failed"), and this way Hugging Face never sees the phone.
- * Only files of the one published model can be asked for, so this is not an open relay.
+ * Only files of the one published model, at the one pinned version, can be asked for, so
+ * this is not an open relay.
  */
-const SPEECH_MODEL_FILE = /^onnx-community\/whisper-tiny\.en\/resolve\/main\/[A-Za-z0-9_][A-Za-z0-9_.\-/]*$/;
+const SPEECH_MODEL_FILE = new RegExp(`^${SPEECH_MODEL.replace(".", "\\.")}/resolve/${SPEECH_MODEL_REVISION}/[A-Za-z0-9_][A-Za-z0-9_.\\-/]*$`);
 app.get("/speech-model/*", async (c) => {
   const file = c.req.path.replace(/^.*?\/speech-model\//, "");
   if (!SPEECH_MODEL_FILE.test(file) || file.includes("..")) return c.json({ error: "not found" }, 404);

@@ -2,7 +2,8 @@
 // Speech to text on the device, off the main thread so the screen stays responsive.
 // Sound comes in, text goes out; nothing here talks to this app's server.
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/transformers";
-import { RUNTIME_FILES, SPEECH_MODEL, SPEECH_MODEL_HOST, type WorkerReply, type WorkerRequest } from "./model";
+import { SPEECH_MODEL, SPEECH_MODEL_REVISION } from "../../../contracts/speech-model";
+import { RUNTIME_FILES, SPEECH_MODEL_HOST, type WorkerReply, type WorkerRequest } from "./model";
 
 env.allowLocalModels = false;
 env.remoteHost = `${self.location.origin}${SPEECH_MODEL_HOST}`;
@@ -29,6 +30,7 @@ function load() {
   // Several files download in parallel: report their sum.
   const files = new Map<string, { loaded: number; total: number }>();
   recogniser ??= pipeline("automatic-speech-recognition", SPEECH_MODEL, {
+    revision: SPEECH_MODEL_REVISION,
     dtype: "q8",
     device: "wasm",
     progress_callback: (event) => {

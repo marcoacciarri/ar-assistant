@@ -37,15 +37,15 @@ export function PrivacyNotice({ contact, retentionDays }: { contact: string | nu
           Conversations and steps are deleted automatically
           {retentionDays ? ` ${retentionDays} days` : " a set number of days"} after a session starts (you can see
           and change this on the Account screen). A list of account actions, without any conversation content, is
-          kept for a year. A copy on your own device, for use without signal, lasts up to a week and goes when you
-          sign out.
+          kept for a year. A copy on your own device, for use without signal, lasts up to a week; it and any
+          questions you saved with no signal go when you sign out.
         </dd>
         <dt>Cookies</dt>
         <dd>One cookie keeps you signed in. There is no tracking and no advertising.</dd>
         <dt>Your choices</dt>
         <dd>
-          On the Account screen you can download everything held about you, delete single sessions or your whole
-          account, and withdraw your consent to the microphone or the camera. You can also complain to your data
+          On the Account screen you can download everything held about you, delete your whole account, and
+          withdraw your consent to the microphone or the camera. A single session can be deleted from its own screen. You can also complain to your data
           protection authority.
         </dd>
         <dt>It is an AI</dt>
