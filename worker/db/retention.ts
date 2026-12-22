@@ -1,4 +1,5 @@
-const DAY_MS = 86_400_000;
+import { DAY_MS } from "./tenant-db";
+
 /** How long "who did what" records are kept. They never hold conversation content. */
 export const AUDIT_LOG_DAYS = 365;
 

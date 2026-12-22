@@ -1,0 +1,6 @@
+{
+  // For editors, which look for this file name. The three projects below hold the real
+  // settings: the app (browser), the Worker, and the tools that run in Node.
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.worker.json" }, { "path": "./tsconfig.tools.json" }]
+}

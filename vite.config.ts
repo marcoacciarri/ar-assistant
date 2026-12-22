@@ -2,20 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import type { DeployLocal } from "./scripts/deploy-local.ts";
 
 /**
  * Settings that belong to one Cloudflare account, written by `npm run cf:setup`
  * and never committed. Absent on a fresh clone, where only local development runs.
  */
-type DeployLocal = {
-  database_id?: string;
-  app_origin?: string;
-  allow_signup?: boolean;
-  email_from?: string;
-  data_jurisdiction?: string;
-  voice_model?: string;
-  privacy_contact?: string;
-};
 const DEPLOY_LOCAL = "deploy.local.json";
 const deployLocal: DeployLocal = existsSync(DEPLOY_LOCAL) ? JSON.parse(readFileSync(DEPLOY_LOCAL, "utf8")) : {};
 

@@ -1,12 +1,13 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createRootRoute, createRoute, createRouter, Link, Outlet, useLocation, type ErrorComponentProps } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { useOnline } from "../shared/hooks/useOnline";
 import { AccountPage, useAuth } from "../features/auth";
 import { ConsentSettings } from "../features/consent";
 import { DiagnosticsSettings } from "../features/diagnostics";
 import { OfflineVoiceSettings } from "../features/offline-voice";
 import { DataSettings } from "../features/privacy";
+import { Alert } from "../shared/ui/Alert";
 import { BrandMark, ListIcon, MicIcon, PersonIcon } from "../shared/ui/icons";
 
 // Each feature screen is its own lazily loaded chunk.
@@ -23,6 +24,18 @@ function Shell() {
     if (!online) return;
     void import("../features/sessions-history").then((m) => queryClient.prefetchQuery(m.workSessionsQueryOptions(tenantId)));
   }, [online, queryClient, tenantId]);
+
+  // A change of screen is silent to a screen reader unless focus moves and the title
+  // changes: tell it where it now is. (Not on first load, where the browser does that.)
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(pathname);
+  useEffect(() => {
+    document.title = `${SCREEN_NAMES[pathname] ?? "Session"} · AR Assistant`;
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    main.current?.focus();
+  }, [pathname]);
   return (
     <>
       <header className="top-bar">
@@ -44,8 +57,14 @@ function Shell() {
           You are offline. Saved sessions and their steps still work; the assistant needs a connection to answer questions.
         </p>
       )}
-      <main className="screen">
-        <Suspense fallback={<p className="status">Loading…</p>}>
+      <main className="screen" ref={main} tabIndex={-1}>
+        <Suspense
+          fallback={
+            <p className="status" role="status">
+              Loading…
+            </p>
+          }
+        >
           <Outlet />
         </Suspense>
       </main>
@@ -67,9 +86,38 @@ function Shell() {
   );
 }
 
-const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+const SCREEN_NAMES: Record<string, string> = { "/": "Assistant", "/history": "History", "/account": "Account" };
+
+/**
+ * Shown in place of a screen that failed, with the header and tabs still there, so one
+ * failed request never leaves an installed app as a dead end.
+ */
+function ScreenError({ error, reset }: ErrorComponentProps) {
+  const queryClient = useQueryClient();
+  return (
+    <>
+      <h1>Something went wrong</h1>
+      <p className="lead">This screen could not be shown. Check your connection and try again.</p>
+      <p className="note">{error instanceof Error ? error.message : String(error)}</p>
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => {
+          // Forget the failed answers first, or the screen would fail again without asking.
+          void queryClient.resetQueries({ predicate: (query) => query.state.status === "error" });
+          reset();
+        }}
+      >
+        Try again
+      </button>
+    </>
+  );
+}
+
+const rootRoute = createRootRoute({
   component: Shell,
-  errorComponent: ({ error }) => <p className="message" role="alert">Something went wrong: {error instanceof Error ? error.message : String(error)}</p>,
+  // Last resort, for a failure in the frame itself.
+  errorComponent: ({ error }) => <Alert>Something went wrong: {error instanceof Error ? error.message : String(error)}</Alert>,
 });
 
 const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: LivePage });
@@ -98,11 +146,10 @@ const accountRoute = createRoute({
   ),
 });
 
-export const createAppRouter = (queryClient: QueryClient) =>
+export const createAppRouter = () =>
   createRouter({
     routeTree: rootRoute.addChildren([liveRoute, historyRoute, sessionRoute, accountRoute]),
-    context: { queryClient },
-    defaultPreload: "intent",
+    defaultErrorComponent: ScreenError,
   });
 
 declare module "@tanstack/react-router" {

@@ -2,9 +2,9 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../worker/index";
+import { CookieJar, ORIGIN } from "./cookie-jar";
 import { VirtualPasskey } from "./virtual-passkey";
 
-const ORIGIN = "http://localhost";
 const AUTH = `${ORIGIN}/api/auth`;
 
 // Stands in for Cloudflare's email service and keeps what it was asked to send.
@@ -24,24 +24,11 @@ async function codeSentTo(address: string) {
   return outbox.filter((m) => m.to === address).at(-1)?.text.match(/\b\d{6}\b/)?.[0];
 }
 
-class Browser {
-  private cookies = new Map<string, string>();
-  constructor(private readonly workerEnv: typeof withEmail | typeof withoutEmail = withEmail) {}
-
-  async fetch(url: string, init: RequestInit = {}) {
-    const headers = new Headers(init.headers);
-    headers.set("Origin", ORIGIN);
-    if (this.cookies.size) headers.set("Cookie", [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
-    if (init.body) headers.set("Content-Type", "application/json");
-    const res = await app.request(url, { ...init, headers }, this.workerEnv);
-    for (const cookie of res.headers.getSetCookie()) {
-      const [pair = "", ...attrs] = cookie.split(";");
-      const [name = "", ...value] = pair.split("=");
-      if (attrs.some((a) => /max-age=0/i.test(a))) this.cookies.delete(name.trim());
-      else this.cookies.set(name.trim(), value.join("="));
-    }
-    return res;
+class Browser extends CookieJar<typeof withEmail | typeof withoutEmail> {
+  constructor(workerEnv: typeof withEmail | typeof withoutEmail = withEmail) {
+    super(workerEnv);
   }
+
   post = (path: string, body: unknown) => this.fetch(`${AUTH}${path}`, { method: "POST", body: JSON.stringify(body) });
 
   async signUp() {

@@ -17,21 +17,10 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import type { DeployLocal } from "./deploy-local.ts";
 
 const DB_NAME = "ar-assistant-db";
 const FILE = "deploy.local.json";
-type DeployLocal = {
-  database_id?: string;
-  app_origin?: string;
-  allow_signup?: boolean;
-  email_from?: string;
-  /** "eu": live conversations (Durable Objects) are kept in the EU, like the database. */
-  data_jurisdiction?: string;
-  /** One model for everyone, e.g. @cf/meta/llama-4-scout-17b-16e-instruct. Unset: per tenant. */
-  voice_model?: string;
-  privacy_contact?: string;
-};
-
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
 const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");

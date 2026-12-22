@@ -6,6 +6,7 @@ import { useAuth } from "./AuthProvider";
 import { authClient, orThrow } from "./client";
 import { EmailCodeForm } from "./EmailCodeForm";
 import { appConfigQueryOptions, meQueryOptions } from "./queries";
+import { Alert } from "../../shared/ui/Alert";
 
 /** Passkeys and the recovery email: the two ways back into the account. */
 type Props = {
@@ -54,11 +55,7 @@ export default function AccountPage({ children }: Props) {
             Passkey created on this device.
           </p>
         )}
-        {addPasskey.isError && (
-          <p className="message" role="alert">
-            {addPasskey.error.message}
-          </p>
-        )}
+        <Alert when={addPasskey.isError}>{addPasskey.error?.message}</Alert>
         <button type="button" className="button secondary" disabled={addPasskey.isPending} onClick={() => addPasskey.mutate()}>
           <KeyIcon />
           Add a passkey on this device

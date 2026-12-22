@@ -1,6 +1,6 @@
 import type { ConsentKind, Plan, TranscriptEntry, VoiceDiagnostics, WorkSession } from "../../contracts";
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 /** No single saved line is longer than this, whoever sent it. The assistant's answers are far shorter. */
 const MAX_TRANSCRIPT_LINE_CHARS = 4000;
 

@@ -51,3 +51,19 @@ test("a session by typing: commands, camera consent in place, camera on and off,
 
   expect(errors).toEqual([]);
 });
+
+test("a screen that fails keeps the tabs and offers a retry that works", async ({ page }) => {
+  // The list of sessions fails from the very start, so the device never gets a copy to
+  // fall back on (with a copy, the app shows that instead of an error).
+  let failing = true;
+  await page.route("**/api/work-sessions", (route) => (failing && route.request().method() === "GET" ? route.fulfill({ status: 500, json: { error: "boom" } }) : route.continue()));
+  await signUp(page);
+  await page.getByRole("link", { name: "History" }).click();
+  await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+  failing = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Nothing here yet")).toBeVisible();
+});

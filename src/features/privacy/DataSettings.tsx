@@ -5,6 +5,7 @@ import { apiResponse } from "../../shared/lib/api";
 import { forgetDevice } from "../../shared/lib/device-data";
 import { PrivacyNotice } from "../../shared/ui/PrivacyNotice";
 import { appConfigQueryOptions, meQueryOptions, useAuth } from "../auth";
+import { Alert } from "../../shared/ui/Alert";
 
 /** The Account screen's "Your data" section: how long things are kept, a copy of everything, and deleting the account. */
 export function DataSettings() {
@@ -61,20 +62,12 @@ export function DataSettings() {
         ))}
       </select>
       <p className="note">Applies to sessions you start from now on. Ones you already have keep their date.</p>
-      {retention.isError && (
-        <p className="message" role="alert">
-          Could not save that. Check your connection and try again.
-        </p>
-      )}
+      <Alert when={retention.isError}>Could not save that. Check your connection and try again.</Alert>
 
       <button type="button" className="button secondary" disabled={download.isPending} onClick={() => download.mutate()}>
         {download.isPending ? "Preparing…" : "Download my data"}
       </button>
-      {download.isError && (
-        <p className="message" role="alert">
-          Could not prepare the file. Check your connection and try again.
-        </p>
-      )}
+      <Alert when={download.isError}>Could not prepare the file. Check your connection and try again.</Alert>
 
       {!confirming ? (
         <button type="button" className="button secondary" onClick={() => setConfirming(true)}>
@@ -88,17 +81,10 @@ export function DataSettings() {
             if (typed === "DELETE") remove.mutate();
           }}
         >
-          <p className="message" role="alert">
-            This deletes your account, every session, their conversations and steps, and your passkeys, now. It
-            cannot be undone. Download your data first if you want a copy.
-          </p>
+          <Alert>This deletes your account, every session, their conversations and steps, and your passkeys, now. It cannot be undone. Download your data first if you want a copy.</Alert>
           <label htmlFor="confirm-delete">Type DELETE to confirm</label>
           <input id="confirm-delete" type="text" autoComplete="off" autoCapitalize="characters" value={typed} onChange={(e) => setTyped(e.target.value)} />
-          {remove.isError && (
-            <p className="message" role="alert">
-              Could not delete the account. Check your connection and try again.
-            </p>
-          )}
+          <Alert when={remove.isError}>Could not delete the account. Check your connection and try again.</Alert>
           <div className="call-controls">
             <button
               type="button"

@@ -1,11 +1,13 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import type { WorkSession } from "../../../contracts";
+import { Alert } from "../../shared/ui/Alert";
 import { useAuth } from "../auth";
 import { useCreateWorkSession } from "./queries";
 
-/** "What are you working on?" Creates a work session and hands it to the caller. */
-export function NewSessionForm({ onCreated }: { onCreated?: (session: WorkSession) => void }) {
+/** "What are you working on?" Creates a work session and opens it. */
+export function NewSessionForm() {
   const { tenantId } = useAuth();
+  const navigate = useNavigate();
   const create = useCreateWorkSession(tenantId);
   const [title, setTitle] = useState("");
 
@@ -13,15 +15,7 @@ export function NewSessionForm({ onCreated }: { onCreated?: (session: WorkSessio
     event.preventDefault();
     const trimmed = title.trim();
     if (!trimmed) return;
-    create.mutate(
-      { title: trimmed },
-      {
-        onSuccess: (session) => {
-          setTitle("");
-          onCreated?.(session);
-        },
-      },
-    );
+    create.mutate({ title: trimmed }, { onSuccess: (session) => void navigate({ to: "/session/$sessionId", params: { sessionId: session.id } }) });
   }
 
   return (
@@ -43,11 +37,7 @@ export function NewSessionForm({ onCreated }: { onCreated?: (session: WorkSessio
           </button>
         </div>
       </form>
-      {create.isError && (
-        <p className="message" role="alert">
-          Could not start the session. Check your connection and try again.
-        </p>
-      )}
+      <Alert when={create.isError}>Could not start the session. Check your connection and try again.</Alert>
     </>
   );
 }

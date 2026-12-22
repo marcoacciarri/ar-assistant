@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
+import { Alert } from "../../shared/ui/Alert";
 
 type Props = {
   /** Shown above the email field. */
@@ -19,6 +20,14 @@ export function EmailCodeForm({ emailLabel, sentMessage, submitLabel, requestCod
   const request = useMutation({ mutationFn: () => requestCode(email.trim()) });
   const confirm = useMutation({ mutationFn: () => confirmCode(email.trim(), code.trim()), onSuccess: onDone });
   const error = confirm.error ?? request.error;
+  // The code box appears after a tap on a different button: put the cursor in it.
+  const focusOnce = useCallback((input: HTMLInputElement | null) => input?.focus(), []);
+  // A mistyped address or an expired code: back to the first step.
+  const startOver = () => {
+    request.reset();
+    confirm.reset();
+    setCode("");
+  };
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -54,19 +63,21 @@ export function EmailCodeForm({ emailLabel, sentMessage, submitLabel, requestCod
             autoComplete="one-time-code"
             pattern="[0-9]{6}"
             maxLength={6}
+            ref={focusOnce}
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
         </>
       )}
-      {error && (
-        <p className="message" role="alert">
-          {error.message}
-        </p>
-      )}
+      <Alert when={Boolean(error)}>{error?.message}</Alert>
       <button type="submit" className="button" disabled={request.isPending || confirm.isPending}>
         {request.isSuccess ? submitLabel : "Email me a code"}
       </button>
+      {request.isSuccess && (
+        <button type="button" className="link-button" onClick={startOver}>
+          Use a different address, or send a new code
+        </button>
+      )}
     </form>
   );
 }

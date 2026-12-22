@@ -8,7 +8,7 @@ AR glasses later, running entirely on Cloudflare.
 
 ## Status
 
-Early. You can talk to the assistant and it answers out loud; it cannot see yet.
+Working, and still early. You talk to the assistant and it answers out loud, it can look through the camera, walk you through a job step by step, and keep the steps going with no signal.
 
 | Phase | What | State |
 |---|---|---|
@@ -34,12 +34,14 @@ Early. You can talk to the assistant and it answers out loud; it cannot see yet.
   on Workers AI through AI Gateway, so the app holds no AI vendor key.
 - **Consent first**: the microphone is never used, and no connection is opened,
   until the person has agreed; the agreement is recorded and can be withdrawn.
-- **Privacy by default**: text transcripts are kept 30 days; audio and images
-  are never stored.
+- **Privacy by default**: text transcripts are kept 30 days unless you choose 7
+  or 90 on the Account screen; audio and images are never stored.
+- **Limits per person**: each account is limited in how many requests it can
+  make a minute, so one account cannot run up the AI bill or fill the database.
 
 ## Run it locally
 
-Needs Node 22 or newer.
+Needs Node 22.18 or newer (the scripts are TypeScript run directly by Node).
 
 ```bash
 npm install
@@ -62,8 +64,9 @@ name) and choose "Create an account".
 ```bash
 npm run lint        # includes the rules that keep feature folders apart
 npm run typecheck
-npm test            # runs in the Workers runtime: workspace isolation, passkey login
-npm run test:e2e    # real browser with a simulated passkey, on a throwaway database
+npm test            # runs in the Workers runtime: workspace isolation, login, consent,
+                    # data rights, step commands, typed sessions
+npm run test:e2e    # real browser with a simulated passkey and camera, on a throwaway database
 ```
 
 `npm run test:e2e` needs a browser: either `npx playwright install chromium`, or

@@ -5,6 +5,7 @@ import { BrandMark, KeyIcon } from "../../shared/ui/icons";
 import { authClient, orThrow } from "./client";
 import { EmailCodeForm } from "./EmailCodeForm";
 import { appConfigQueryOptions, meQueryOptions } from "./queries";
+import { Alert } from "../../shared/ui/Alert";
 
 /** Shown when nobody is signed in. Passkeys first; an emailed code if the passkey is lost. */
 export function SignInPage() {
@@ -67,11 +68,7 @@ export function SignInPage() {
             Waiting for your device. Confirm with your fingerprint, face or PIN.
           </div>
         )}
-        {!busy && error && (
-          <p className="message" role="alert">
-            {error.message}
-          </p>
-        )}
+        <Alert when={!busy && Boolean(error)}>{error?.message}</Alert>
         {supported ? (
           <>
             <button type="button" className="button" disabled={busy} onClick={() => signIn.mutate()}>
@@ -89,9 +86,7 @@ export function SignInPage() {
             </p>
           </>
         ) : (
-          <p className="message" role="alert">
-            This browser does not support passkeys, which are needed to sign in.
-          </p>
+          <Alert>This browser does not support passkeys, which are needed to sign in.</Alert>
         )}
         {config?.emailLogin && (
           <button type="button" className="link-button" disabled={busy} onClick={() => setRecovering(true)}>

@@ -33,7 +33,7 @@ export function App() {
     });
     return client;
   });
-  const [router] = useState(() => createAppRouter(queryClient));
+  const [router] = useState(createAppRouter);
 
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
