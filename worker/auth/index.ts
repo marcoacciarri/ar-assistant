@@ -104,7 +104,13 @@ export function createAuth(env: Env & AuthVars, requestUrl: string) {
             },
             { method: "passkey" },
           );
-          await createPersonalTenant(env.DB, created.id);
+          try {
+            await createPersonalTenant(env.DB, created.id);
+          } catch (error) {
+            // No workspace, no account: do not leave a login behind that can do nothing.
+            await env.DB.prepare('DELETE FROM "user" WHERE "id" = ?').bind(created.id).run();
+            throw error;
+          }
           return { userId: created.id };
         },
       },

@@ -94,6 +94,34 @@ describe("passkey login", () => {
     expect(await (await bob.fetch(`${ORIGIN}/api/work-sessions`)).json()).toEqual([]);
   });
 
+  it("deletes a real account in one step: login, passkeys, workspace and all", async () => {
+    const browser = new Browser(signupOpen);
+    await browser.signUp(new VirtualPasskey(ORIGIN));
+    const me = (await (await browser.me()).json()) as Me;
+    const rows = (table: string, column: string, value: string) =>
+      env.DB.prepare(`SELECT count(*) AS n FROM "${table}" WHERE "${column}" = ?`).bind(value).first<{ n: number }>().then((row) => row!.n);
+    expect(await rows("passkey", "userId", me.userId)).toBe(1);
+
+    const gone = await browser.fetch(`${ORIGIN}/api/me`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
+    expect(gone.status).toBe(204);
+    expect(await rows("user", "id", me.userId)).toBe(0);
+    expect(await rows("passkey", "userId", me.userId)).toBe(0);
+    expect(await rows("session", "userId", me.userId)).toBe(0);
+    expect(await rows("tenants", "id", me.tenantId)).toBe(0);
+    expect((await browser.me()).status).toBe(401);
+  });
+
+  it("removes a login that was left without a workspace, instead of leaving it stuck", async () => {
+    const browser = new Browser(signupOpen);
+    await browser.signUp(new VirtualPasskey(ORIGIN));
+    const me = (await (await browser.me()).json()) as Me;
+    // What an account deletion cut off half way used to leave behind.
+    await env.DB.prepare("DELETE FROM tenants WHERE id = ?").bind(me.tenantId).run();
+
+    expect((await browser.me()).status).toBe(401);
+    expect(await env.DB.prepare('SELECT count(*) AS n FROM "user" WHERE "id" = ?').bind(me.userId).first()).toEqual({ n: 0 });
+  });
+
   it("refuses new accounts when sign-up is closed, and creates nothing", async () => {
     const before = await env.DB.prepare("SELECT count(*) AS n FROM user").first<{ n: number }>();
     const res = await new Browser(signupClosed).signUp(new VirtualPasskey(ORIGIN));

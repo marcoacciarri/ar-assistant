@@ -2,6 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { SPEECH_MODEL_REVISION } from "../contracts/speech-model";
+import { deleteLoginStatements } from "../worker/auth/account-data";
 import { TenantDb } from "../worker/db/tenant-db";
 import { purgeExpired } from "../worker/db/retention";
 import app from "../worker/index";
@@ -124,6 +125,35 @@ describe("the speech model relay", () => {
   });
 });
 
+describe("limits on what one account can send", () => {
+  it("refuses a request body far larger than anything the app sends", async () => {
+    await call("/api/me");
+    const res = await call("/api/client-errors", json("POST", { where: "test", message: "x".repeat(100_000) }));
+    expect(res.status).toBe(413);
+  });
+});
+
+describe("deleting a login", () => {
+  it("removes that person's pending codes and nobody else's, however alike the addresses", async () => {
+    const now = new Date().toISOString();
+    const code = (identifier: string) =>
+      env.DB.prepare('INSERT INTO "verification" ("id", "identifier", "value", "expiresAt", "createdAt", "updatedAt") VALUES (?, ?, \'x\', ?, ?, ?)').bind(crypto.randomUUID(), identifier, now, now, now);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt") VALUES (\'u-1\', \'A\', \'a_b@x.com\', 1, ?, ?)').bind(now, now),
+      code("sign-in-otp-a_b@x.com"),
+      code("change-email-otp-u-1:new@x.com"),
+      // "_" matches any letter in a loose search, and the address is the tail of a longer one.
+      code("sign-in-otp-acb@x.com"),
+      code("sign-in-otp-za_b@x.com"),
+      code("change-email-otp-u-10:other@x.com"),
+    ]);
+    await env.DB.batch(await deleteLoginStatements(env.DB, "u-1"));
+    const left = await env.DB.prepare('SELECT "identifier" FROM "verification" ORDER BY "identifier"').all<{ identifier: string }>();
+    expect(left.results.map((row) => row.identifier)).toEqual(["change-email-otp-u-10:other@x.com", "sign-in-otp-acb@x.com", "sign-in-otp-za_b@x.com"]);
+    expect(await count('SELECT count(*) AS n FROM "user" WHERE "id" = \'u-1\'')).toBe(0);
+  });
+});
+
 describe("how long sessions are kept", () => {
   it("can be changed by the owner to an allowed value, and applies to new sessions", async () => {
     await call("/api/me");
@@ -170,5 +200,17 @@ describe("deleting an account", () => {
     expect((await call("/api/me", json("DELETE", { confirm: "DELETE" }))).status).toBe(204);
     expect(await count("SELECT count(*) AS n FROM work_sessions WHERE tenant_id = 'dev-tenant'")).toBe(0);
     expect(await count("SELECT count(*) AS n FROM tenants WHERE id = 'dev-tenant'")).toBe(0);
+  });
+});
+
+// Last in this file: it uses up the dev account's allowance on costly routes for a minute.
+describe("an account that hammers a costly route", () => {
+  it("is slowed down", async () => {
+    await call("/api/me");
+    const statuses: number[] = [];
+    for (let i = 0; i < 40; i++) statuses.push((await call("/api/client-errors", json("POST", { where: "loop", message: "again" }))).status);
+    expect(statuses.slice(0, 20).every((status) => status === 204)).toBe(true);
+    expect(statuses).toContain(429);
+    expect(await count("SELECT count(*) AS n FROM audit_log WHERE action = 'client.error:loop'")).toBeLessThan(40);
   });
 });

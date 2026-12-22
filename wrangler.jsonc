@@ -32,6 +32,12 @@
   // and `npm run cf:setup -- --email-from=login@<domain>` has been run. Until then
   // the app simply offers passkeys only.
   "send_email": [{ "name": "EMAIL" }],
+  // Per-person request limits (see `limit` in worker/index.ts). The ids only need to be
+  // unique within your own Cloudflare account; nothing has to be created beforehand.
+  "ratelimits": [
+    { "name": "LIMIT_REQUESTS", "namespace_id": "4801", "simple": { "limit": 240, "period": 60 } },
+    { "name": "LIMIT_COSTLY", "namespace_id": "4802", "simple": { "limit": 30, "period": 60 } }
+  ],
   // The nightly clean-up: deletes work sessions past their keep-until date (03:17 UTC).
   "triggers": { "crons": ["17 3 * * *"] },
   "observability": { "enabled": true }

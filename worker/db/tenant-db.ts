@@ -152,7 +152,7 @@ export class TenantDb {
         .prepare(
           `SELECT d.session_id, d.at, d.kind, d.detail FROM voice_diagnostics d
            JOIN work_sessions s ON s.id = d.session_id
-           WHERE d.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ? ORDER BY d.at DESC LIMIT 5000`,
+           WHERE d.tenant_id = ? AND s.tenant_id = ? AND s.user_id = ? ORDER BY d.at`,
         )
         .bind(this.tenantId, ...mine),
     ]);
@@ -179,14 +179,18 @@ export class TenantDb {
    * Deletes everything this person has here. A workspace with nobody else in it goes
    * entirely (and with it, by cascade, every row that belongs to it). In a shared
    * workspace only this person's own rows go.
+   *
+   * `alsoRun` goes in the same all-or-nothing batch: the statements that remove the
+   * person's login. Done separately, a failure in between left a login with no
+   * workspace, which could neither be used nor deleted.
    */
-  async deleteMyData(now = Date.now()): Promise<void> {
+  async deleteMyData(alsoRun: D1PreparedStatement[] = [], now = Date.now()): Promise<void> {
     const others = await this.db
       .prepare("SELECT count(*) AS n FROM memberships WHERE tenant_id = ? AND user_id != ?")
       .bind(this.tenantId, this.userId)
       .first<{ n: number }>();
     if (!others?.n) {
-      await this.db.prepare("DELETE FROM tenants WHERE id = ?").bind(this.tenantId).run();
+      await this.db.batch([this.db.prepare("DELETE FROM tenants WHERE id = ?").bind(this.tenantId), ...alsoRun]);
       return;
     }
     const mine = [this.tenantId, this.userId] as const;
@@ -195,6 +199,7 @@ export class TenantDb {
       this.db.prepare("DELETE FROM consents WHERE tenant_id = ? AND user_id = ?").bind(...mine),
       this.db.prepare("DELETE FROM memberships WHERE tenant_id = ? AND user_id = ?").bind(...mine),
       this.audit("account.delete", this.userId, now),
+      ...alsoRun,
     ]);
   }
 
@@ -210,6 +215,8 @@ export class TenantDb {
   }
 
   async grantConsent(kind: ConsentKind, version: number, now = Date.now()): Promise<void> {
+    // Already agreed to this wording: nothing new to record.
+    if ((await this.consentVersion(kind)) === version) return;
     await this.db.batch([
       this.db
         .prepare("INSERT INTO consents (id, tenant_id, user_id, kind, version, granted_at) VALUES (?, ?, ?, ?, ?, ?)")

@@ -27,7 +27,13 @@ async function sessionIdentity(c: Context<AppEnv>): Promise<Identity | null> {
   )
     .bind(session.user.id)
     .first<{ tenant_id: string; role: Role }>();
-  if (!membership) return null;
+  if (!membership) {
+    // A login with no workspace is an account creation or deletion that was cut off half
+    // way. It can do nothing, so finish the job: without this it could never be removed.
+    await c.env.DB.prepare('DELETE FROM "user" WHERE "id" = ?').bind(session.user.id).run();
+    console.warn(JSON.stringify({ event: "auth.orphan_login_removed" }));
+    return null;
+  }
   const { id, email, emailVerified } = session.user;
   const recoveryEmail = emailVerified && !email.endsWith(PLACEHOLDER_EMAIL_DOMAIN) ? email : null;
   return { userId: id, tenantId: membership.tenant_id, role: membership.role, recoveryEmail };

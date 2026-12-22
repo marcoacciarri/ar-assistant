@@ -1,6 +1,7 @@
 import { SPEECH_MODEL, SPEECH_MODEL_REVISION } from "../contracts/speech-model";
 import { getAgentByName } from "agents";
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import {
   consentKindSchema,
@@ -19,16 +20,17 @@ import {
   type Me,
 } from "../contracts";
 import { createAuth, emailLoginEnabled } from "./auth";
-import { deleteLogin, exportLoginData } from "./auth/account-data";
+import { deleteLoginStatements, exportLoginData } from "./auth/account-data";
 import { purgeExpired } from "./db/retention";
 import { requireIdentity, type AppEnv } from "./auth/identity";
 import { OPEN_MODEL } from "./voice/model";
 import { SessionAgent, sessionAgentName } from "./voice/session-agent";
 
-const api = new Hono<AppEnv>();
-const app = api;
+const app = new Hono<AppEnv>();
 
 app.use(secureHeaders());
+// Nothing this API accepts is large: the biggest body is a batch of technical events.
+app.use(bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "request too large" }, 413) }));
 app.use(async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
@@ -61,6 +63,22 @@ app.on(["GET", "POST"], ["/auth/*"], async (c) => {
 
 app.use(requireIdentity);
 
+/**
+ * Per-person limits, so one account cannot run up the deployment's AI bill or fill its
+ * database: a general one on every signed-in request, and a much lower one on the few
+ * routes that cost money or write rows on demand. Counted by Cloudflare per location,
+ * so they are approximate; they stop loops, not a determined attacker with many accounts.
+ */
+const limit =
+  (which: "LIMIT_REQUESTS" | "LIMIT_COSTLY"): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    const { success } = await c.env[which].limit({ key: c.get("identity").userId });
+    if (!success) return c.json({ error: "too many requests" }, 429, { "Retry-After": "60" });
+    await next();
+  };
+app.use(limit("LIMIT_REQUESTS"));
+const costly = limit("LIMIT_COSTLY");
+
 app.get("/me", async (c) => {
   const identity = c.get("identity");
   const tenant = await c.get("tenantDb").settings();
@@ -70,7 +88,7 @@ app.get("/me", async (c) => {
 
 app.get("/work-sessions", async (c) => c.json(await c.get("tenantDb").listWorkSessions()));
 
-app.post("/work-sessions", async (c) => {
+app.post("/work-sessions", costly, async (c) => {
   const parsed = createWorkSessionSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
   return c.json(await c.get("tenantDb").createWorkSession(parsed.data.title), 201);
@@ -81,12 +99,16 @@ app.get("/work-sessions/:id", async (c) => {
   return session ? c.json(session) : c.json({ error: "not found" }, 404);
 });
 
-/** Removes the live-conversation object that belongs to one work session (its own copy of the last lines). */
-async function destroySessionAgent(c: Context<AppEnv>, sessionId: string) {
+/** The live-conversation object of one of the signed-in person's work sessions. Its name is built from the login, never from the request. */
+function sessionAgent(c: Context<AppEnv>, sessionId: string) {
   const { tenantId, userId } = c.get("identity");
   const jurisdiction = c.env.DATA_JURISDICTION === "eu" ? { jurisdiction: "eu" as const } : {};
-  const agent = await getAgentByName(c.env.SessionAgent, sessionAgentName({ tenantId, userId, sessionId }), jurisdiction);
-  await agent.expire();
+  return getAgentByName(c.env.SessionAgent, sessionAgentName({ tenantId, userId, sessionId }), jurisdiction);
+}
+
+/** Removes that object, and with it its own copy of the last lines. */
+async function destroySessionAgent(c: Context<AppEnv>, sessionId: string) {
+  await (await sessionAgent(c, sessionId)).expire();
 }
 
 app.delete("/work-sessions/:id", async (c) => {
@@ -97,7 +119,7 @@ app.delete("/work-sessions/:id", async (c) => {
 });
 
 // "Download my data": everything held about the signed-in person, as one JSON file.
-app.get("/me/export", async (c) => {
+app.get("/me/export", costly, async (c) => {
   const identity = c.get("identity");
   const [data, login] = await Promise.all([c.get("tenantDb").exportData(), exportLoginData(c.env.DB, identity.userId)]);
   c.header("Content-Disposition", `attachment; filename="ar-assistant-my-data.json"`);
@@ -117,8 +139,8 @@ app.delete("/me", async (c) => {
   const ids = await db.allWorkSessionIds();
   // Best effort: an object that cannot be reached now still deletes itself on its session's keep-until date.
   await Promise.allSettled(ids.map((id) => destroySessionAgent(c, id)));
-  await db.deleteMyData();
-  await deleteLogin(c.env.DB, c.get("identity").userId);
+  // The workspace and the login go together or not at all.
+  await db.deleteMyData(await deleteLoginStatements(c.env.DB, c.get("identity").userId));
   console.log(JSON.stringify({ event: "account.deleted", workSessions: ids.length }));
   return c.body(null, 204);
 });
@@ -131,7 +153,7 @@ app.delete("/me", async (c) => {
  * this is not an open relay.
  */
 const SPEECH_MODEL_FILE = new RegExp(`^${SPEECH_MODEL.replace(".", "\\.")}/resolve/${SPEECH_MODEL_REVISION}/[A-Za-z0-9_][A-Za-z0-9_.\\-/]*$`);
-app.get("/speech-model/*", async (c) => {
+app.get("/speech-model/*", costly, async (c) => {
   const file = c.req.path.replace(/^.*?\/speech-model\//, "");
   if (!SPEECH_MODEL_FILE.test(file) || file.includes("..")) return c.json({ error: "not found" }, 404);
   const upstream = await fetch(`https://huggingface.co/${file}`, { headers: { "User-Agent": "ar-assistant" } });
@@ -143,7 +165,7 @@ app.get("/speech-model/*", async (c) => {
 });
 
 // A technical failure on the person's device, kept in their activity log so it can be diagnosed.
-app.post("/client-errors", async (c) => {
+app.post("/client-errors", costly, async (c) => {
   const parsed = clientErrorSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
   await c.get("tenantDb").recordClientError(parsed.data.where, parsed.data.message);
@@ -179,7 +201,7 @@ app.get("/work-sessions/:id/transcript", async (c) => c.json(await c.get("tenant
  * Asked by the app only after a voice session failed to start, to explain why. It
  * makes the smallest possible AI call: one token from the model the voice falls back to.
  */
-app.get("/ai-status", async (c) => {
+app.get("/ai-status", costly, async (c) => {
   try {
     await c.env.AI.run(OPEN_MODEL as keyof AiModels, { messages: [{ role: "user", content: "hi" }], max_tokens: 1 });
     return c.json({ state: "ok" } satisfies AiStatus);
@@ -192,7 +214,7 @@ app.get("/ai-status", async (c) => {
 });
 
 // Technical events from the browser's side of a voice session, to diagnose device problems.
-app.post("/work-sessions/:id/diagnostics", async (c) => {
+app.post("/work-sessions/:id/diagnostics", costly, async (c) => {
   const parsed = voiceDiagnosticsSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "invalid body" }, 400);
   await c.get("tenantDb").addVoiceDiagnostics(c.req.param("id"), parsed.data.events);
@@ -206,7 +228,7 @@ const consentState = async (c: { get: (key: "tenantDb") => AppEnv["Variables"]["
 
 app.get("/consent", async (c) => c.json(await consentState(c)));
 
-app.put("/consent/:kind", async (c) => {
+app.put("/consent/:kind", costly, async (c) => {
   const kind = consentKindSchema.safeParse(c.req.param("kind"));
   if (!kind.success) return c.json({ error: "unknown consent" }, 404);
   await c.get("tenantDb").grantConsent(kind.data, CONSENT_VERSIONS[kind.data]);
@@ -233,19 +255,17 @@ voice.use(async (c, next) => {
   await next();
 });
 voice.use(requireIdentity);
+voice.use(limit("LIMIT_COSTLY"));
 voice.on("ALL", ["/session-agent/:sessionId", "/session-agent/:sessionId/*"], async (c) => {
-  const { tenantId, userId } = c.get("identity");
   const db = c.get("tenantDb");
   const sessionId = c.req.param("sessionId");
   if (!(await db.getWorkSession(sessionId))) return c.json({ error: "not found" }, 404);
   if ((await db.consentVersion("voice-ai")) !== VOICE_AI_CONSENT_VERSION) return c.json({ error: "consent required" }, 403);
-  const jurisdiction = c.env.DATA_JURISDICTION === "eu" ? { jurisdiction: "eu" as const } : {};
-  const agent = await getAgentByName(c.env.SessionAgent, sessionAgentName({ tenantId, userId, sessionId }), jurisdiction);
-  return agent.fetch(c.req.raw);
+  return (await sessionAgent(c, sessionId)).fetch(c.req.raw);
 });
 
 const root = new Hono<AppEnv>();
-root.route("/api", api);
+root.route("/api", app);
 root.route("/agents", voice);
 root.notFound((c) => c.json({ error: "not found" }, 404));
 
