@@ -1,5 +1,6 @@
+import { Alert, NOT_SAVED } from "../../shared/ui/Alert";
 import { useAuth } from "../auth";
-import { useConsent } from "./ConsentProvider";
+import { useSetConsent } from "./queries";
 
 /**
  * The wording a person agrees to before the microphone is ever used. If this text
@@ -7,7 +8,7 @@ import { useConsent } from "./ConsentProvider";
  */
 export function VoiceConsent() {
   const { tenant } = useAuth();
-  const { setVoiceAi, saving, saveError } = useConsent();
+  const save = useSetConsent();
   return (
     <section className="panel section" aria-labelledby="consent-title">
       <h2 id="consent-title">Before you start talking</h2>
@@ -33,12 +34,8 @@ export function VoiceConsent() {
         The AI can be wrong. Do not rely on it for electrical, gas or structural work without checking. You can
         withdraw this OK at any time on the Account screen.
       </p>
-      {saveError && (
-        <p className="message" role="alert">
-          Could not save your choice. Check your connection and try again.
-        </p>
-      )}
-      <button type="button" className="button" disabled={saving} onClick={() => void setVoiceAi(true)}>
+      <Alert when={save.isError}>{NOT_SAVED}</Alert>
+      <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ kind: "voice-ai", agreed: true })}>
         I agree
       </button>
     </section>

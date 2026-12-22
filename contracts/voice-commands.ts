@@ -48,7 +48,7 @@ export function parseVoiceCommand(utterance: string, plan: Pick<Plan, "steps"> |
   if (camera) return { kind: "camera", on: camera[1] === "on" };
 
   if (plan) {
-    if (/^(?:next|next step|next one|done|that s done|that's done|i m done|i'm done|finished|what s next|what's next|go on|continue|carry on|move on)$/.test(said)) {
+    if (/^(?:next|next step|next one|done|that s done|that's done|i m done|i'm done|finished|what s next|what's next|go on|continue|carry on|move on|skip|skip it|skip this|skip (?:this|that) (?:step|one))$/.test(said)) {
       return { kind: "next" };
     }
     if (/^(?:go )?(?:back|previous)(?: a| one)?(?: step)?$|^(?:the )?(?:previous|last) (?:step|one)$/.test(said)) return { kind: "back" };
@@ -57,7 +57,7 @@ export function parseVoiceCommand(utterance: string, plan: Pick<Plan, "steps"> |
     }
     if (/^(?:start over|start again|from the (?:start|beginning|top)|back to the (?:start|beginning))$/.test(said)) return { kind: "restart" };
     if (/^(?:stop|cancel|forget|drop|clear|remove) the (?:steps|plan)$/.test(said)) return { kind: "drop-plan" };
-    const goTo = /^(?:go |back |jump |skip )?(?:to )?step (?:number )?(\d{1,2}|[a-z]+)$/.exec(said);
+    const goTo = /^(?:(?:go|back|jump|skip) to |go |to )?step (?:number )?(\d{1,2}|[a-z]+)$/.exec(said);
     if (goTo) {
       const word = goTo[1]!;
       const number = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word) + 1;

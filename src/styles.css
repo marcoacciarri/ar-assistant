@@ -297,7 +297,8 @@ p {
   flex-direction: column;
   gap: 0.625rem;
 }
-.new-session label {
+.new-session label,
+.stack-form label {
   font-size: 0.9375rem;
   font-weight: 500;
   color: var(--text-soft);
@@ -306,9 +307,10 @@ p {
   display: flex;
   gap: 0.625rem;
 }
-.new-session input {
-  flex: 1 1 0;
-  min-width: 0;
+/* Every text box in the app; the three places it appears differ only as noted below. */
+.new-session input,
+.stack-form input,
+.type-instead input {
   min-height: 56px;
   padding: 0 1rem;
   border-radius: 14px;
@@ -317,6 +319,11 @@ p {
   color: var(--text);
   font: inherit;
   font-size: 1.0625rem;
+}
+.new-session input,
+.type-instead input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .new-session input::placeholder {
   color: var(--text-muted);
@@ -355,20 +362,8 @@ h2 {
   flex-direction: column;
   gap: 0.625rem;
 }
-.stack-form label {
-  font-size: 0.9375rem;
-  font-weight: 500;
-  color: var(--text-soft);
-}
 .stack-form input {
-  min-height: 56px;
-  padding: 0 1rem;
-  border-radius: 14px;
-  border: 1.5px solid var(--line-strong);
   background: var(--ground);
-  color: var(--text);
-  font: inherit;
-  font-size: 1.0625rem;
 }
 .stack-form input[readonly] {
   color: var(--text-muted);
@@ -419,8 +414,8 @@ h2 {
 .call-status[data-status="listening"] [role="status"] {
   color: var(--accent);
 }
-.ai-badge,
-.mic-live {
+/* Small rounded labels: "AI assistant", "Microphone on", "Camera on". */
+.pill {
   padding: 0.25rem 0.625rem;
   border-radius: 999px;
   border: 1px solid var(--line-strong);
@@ -429,7 +424,7 @@ h2 {
   font-weight: 600;
   color: var(--text-soft);
 }
-.mic-live {
+.pill.live {
   margin-left: auto;
   border-color: var(--accent);
   color: var(--accent);
@@ -545,11 +540,9 @@ h2 {
   position: absolute;
   top: 0.625rem;
   left: 0.625rem;
-  padding: 0.25rem 0.625rem;
-  border-radius: 999px;
+  border-color: var(--accent);
   background: var(--accent);
   color: #1a1206;
-  font-size: 0.8125rem;
   font-weight: 700;
 }
 .camera-view .button {
@@ -607,15 +600,8 @@ h2 {
   gap: 0.625rem;
 }
 .type-instead input {
-  flex: 1 1 0;
-  min-width: 0;
   min-height: 52px;
-  padding: 0 1rem;
-  border-radius: 14px;
-  border: 1.5px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
+  font-size: 1rem;
 }
 .type-instead .button {
   min-height: 52px;
@@ -691,4 +677,19 @@ h2 {
   font-size: 0.8125rem;
   opacity: 0.8;
   word-break: break-word;
+}
+
+/* A tick box with its sentence beside it (Account screen). */
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  font-weight: 500;
+}
+.check-row input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
 }

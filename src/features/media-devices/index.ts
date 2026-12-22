@@ -1,1 +1,1 @@
-export { MediaDevicesProvider, useMediaDevices, type MicPermission } from "./MediaDevicesProvider";
+export { useMicPermission } from "./useMicPermission";

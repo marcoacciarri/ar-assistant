@@ -4,19 +4,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const PHOTO_MAX_SIDE = 1280;
 const PHOTO_QUALITY = 0.8;
 
-export type CameraState = "off" | "starting" | "on" | "denied" | "unavailable";
+type CameraState = "off" | "starting" | "on" | "denied" | "unavailable";
 
 /**
  * The camera for one session: the back camera, shown to the person in a preview, and
  * photographed only when the server asks (once per question). Nothing is recorded.
- * It never switches itself on; start() must come from the person's own tap.
+ * It never switches itself on: start() is called by the person's tap, or by their spoken
+ * "camera on" once they have agreed to the camera being used.
  */
 export function useCamera() {
   const [state, setState] = useState<CameraState>("off");
   const stream = useRef<MediaStream | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
+  // Each start gets a number; a stop (or leaving the screen) makes earlier numbers stale.
+  // The browser's permission prompt can stay open for a long time: a camera that arrives
+  // after the person has moved on must be switched straight off, not left on unseen.
+  const run = useRef(0);
 
   const stop = useCallback(() => {
+    run.current++;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
     if (video.current) video.current.srcObject = null;
@@ -25,6 +31,8 @@ export function useCamera() {
 
   const start = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) return setState("unavailable");
+    stop();
+    const mine = run.current;
     setState("starting");
     try {
       const media = await navigator.mediaDevices.getUserMedia({
@@ -32,12 +40,14 @@ export function useCamera() {
         // "ideal": a laptop with only a front camera still works.
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
       });
+      if (run.current !== mine) return media.getTracks().forEach((track) => track.stop());
       stream.current = media;
       // The phone, another app or the browser can take the camera away at any time.
       media.getVideoTracks()[0]?.addEventListener("ended", stop);
       if (video.current) video.current.srcObject = media;
       setState("on");
     } catch (error) {
+      if (run.current !== mine) return;
       const name = error instanceof DOMException ? error.name : "";
       setState(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "unavailable");
     }

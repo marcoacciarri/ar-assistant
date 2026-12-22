@@ -25,6 +25,10 @@ describe("spoken commands", () => {
   it("jumps to a step by number or word, but not past the end", () => {
     expect(parseVoiceCommand("Go to step 2", plan)).toEqual({ kind: "go-to", step: 1 });
     expect(parseVoiceCommand("Step three.", plan)).toEqual({ kind: "go-to", step: 2 });
+    expect(parseVoiceCommand("skip to step 3", plan)).toEqual({ kind: "go-to", step: 2 });
+    // "Skip step 3" means move past it, not go to it: left to the assistant to work out.
+    expect(parseVoiceCommand("skip step 3", plan)).toBeNull();
+    expect(parseVoiceCommand("skip this step", plan)).toEqual({ kind: "next" });
     expect(parseVoiceCommand("Go to step 9", plan)).toBeNull();
   });
 

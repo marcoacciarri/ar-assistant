@@ -1,34 +1,28 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { addVirtualPasskey } from "./helpers";
 
-let codesSeen = 0;
-/** Locally no email leaves the machine: the dev server prints it. Read the newest code from its log. */
-async function emailedCode() {
+const LOG = ".wrangler/e2e-server.log";
+const codesInLog = () => [...readFileSync(LOG, "utf8").matchAll(/Subject: (\d{6}) is your/g)].map((m) => m[1]!);
+
+/**
+ * Locally no email leaves the machine: the dev server prints it. Does `request` (the
+ * click that asks for a code) and returns the code that then appears in the server's
+ * log. Counted from the log itself, so a retried test is not handed an earlier code.
+ */
+async function emailedCode(request: () => Promise<void>) {
+  const before = codesInLog().length;
+  await request();
   for (let i = 0; i < 100; i++) {
-    const codes = [...readFileSync(".wrangler/e2e-server.log", "utf8").matchAll(/Subject: (\d{6}) is your/g)].map((m) => m[1]!);
-    if (codes.length > codesSeen) {
-      codesSeen = codes.length;
-      return codes.at(-1)!;
-    }
+    const codes = codesInLog();
+    if (codes.length > before) return codes.at(-1)!;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error("No sign-in code appeared in the dev server log.");
 }
 
-test("create an account with a passkey, start a session, sign out and back in", async ({ page }) => {
-  // A simulated fingerprint reader that always says yes, built into Chromium.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "internal",
-      hasResidentKey: true,
-      hasUserVerification: true,
-      isUserVerified: true,
-      automaticPresenceSimulation: true,
-    },
-  });
+test("create an account with a passkey, start a session, sign out and back in", async ({ page }, testInfo) => {
+  await addVirtualPasskey(page);
 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -78,17 +72,18 @@ test("create an account with a passkey, start a session, sign out and back in", 
   await expect(page.getByText("You have not agreed")).toBeVisible();
 
   // Recovery: add an email (confirmed by code), then sign in with a code instead of the passkey.
-  await page.getByLabel("Email address").fill("ada@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByLabel("6-digit code").fill(await emailedCode());
+  // A different address on a retry: the first attempt's account may already hold this one.
+  const address = `ada${testInfo.retry}@example.com`;
+  const askForCode = () => page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Email address").fill(address);
+  await page.getByLabel("6-digit code").fill(await emailedCode(askForCode));
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByText("a sign-in code can be sent to ada@example.com")).toBeVisible();
+  await expect(page.getByText(`a sign-in code can be sent to ${address}`)).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Lost your passkey? Sign in by email" }).click();
-  await page.getByLabel("Your recovery email").fill("ada@example.com");
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await page.getByLabel("6-digit code").fill(await emailedCode());
+  await page.getByLabel("Your recovery email").fill(address);
+  await page.getByLabel("6-digit code").fill(await emailedCode(askForCode));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a passkey on this device" })).toBeVisible();

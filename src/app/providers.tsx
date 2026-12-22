@@ -3,18 +3,15 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuthProvider } from "../features/auth";
-import { ConsentProvider } from "../features/consent";
-import { MediaDevicesProvider } from "../features/media-devices";
 import { ApiError } from "../shared/lib/api";
 import { OFFLINE_MAX_AGE, persistOptions } from "../shared/lib/offline-cache";
 import { createAppRouter } from "./router";
 
 /**
  * App-wide providers, outermost first: server-data cache (with a copy kept on the
- * device so history opens offline), who is signed in, what
- * they have consented to, what the microphone may do, then the router. Each holds
- * things that change rarely; fast-changing values (audio level, live transcript)
- * stay inside the session screen.
+ * device so history opens offline), who is signed in, then the router. Each holds
+ * things that change rarely; everything else is read where it is used (consent and
+ * microphone permission through queries, the live conversation inside its screen).
  */
 export function App() {
   const [queryClient] = useState(() => {
@@ -41,11 +38,7 @@ export function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthProvider>
-        <ConsentProvider>
-          <MediaDevicesProvider>
-            <RouterProvider router={router} />
-          </MediaDevicesProvider>
-        </ConsentProvider>
+        <RouterProvider router={router} />
       </AuthProvider>
     </PersistQueryClientProvider>
   );

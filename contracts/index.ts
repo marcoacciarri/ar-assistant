@@ -95,8 +95,8 @@ export type AiStatus = z.infer<typeof aiStatusSchema>;
  * The server asks for one picture when a question arrives; the page answers with a
  * JPEG (base64) or null when the camera is off. Pictures are never stored.
  */
-export const cameraStateMessageSchema = z.object({ type: z.literal("camera"), on: z.boolean() });
-export const frameRequestMessageSchema = z.object({ type: z.literal("frame_request"), id: z.string() });
+const cameraStateMessageSchema = z.object({ type: z.literal("camera"), on: z.boolean() });
+const frameRequestMessageSchema = z.object({ type: z.literal("frame_request"), id: z.string() });
 export const frameMessageSchema = z.object({
   type: z.literal("frame"),
   id: z.string().max(64),
@@ -104,7 +104,7 @@ export const frameMessageSchema = z.object({
   jpeg: z.string().max(2_000_000).nullable(),
 });
 /** Sent after each answer: which model answered, and whether it was given a picture. */
-export const answeredByMessageSchema = z.object({ type: z.literal("answered_by"), model: z.string(), saw: z.boolean().optional() });
+const answeredByMessageSchema = z.object({ type: z.literal("answered_by"), model: z.string(), saw: z.boolean().optional() });
 
 /** The step-by-step plan for a work session, and where the person is in it. */
 export const planSchema = z.object({
@@ -119,11 +119,23 @@ export type Plan = z.infer<typeof planSchema>;
 export const planResponseSchema = planSchema.nullable();
 
 /** Server to page, on the live voice connection: the plan changed (null: there is none). */
-export const planMessageSchema = z.object({ type: z.literal("plan"), plan: planSchema.nullable() });
+const planMessageSchema = z.object({ type: z.literal("plan"), plan: planSchema.nullable() });
 /** Server to page: the person asked by voice for the camera to be switched on or off. */
-export const cameraRequestMessageSchema = z.object({ type: z.literal("camera_request"), on: z.boolean() });
+const cameraRequestMessageSchema = z.object({ type: z.literal("camera_request"), on: z.boolean() });
 /** Server to page: the person asked by voice to end the session. */
-export const endRequestMessageSchema = z.object({ type: z.literal("end_request") });
+const endRequestMessageSchema = z.object({ type: z.literal("end_request") });
+
+/** Everything the server sends the page on the live connection, besides the voice library's own messages. */
+export const serverMessageSchema = z.discriminatedUnion("type", [
+  frameRequestMessageSchema,
+  answeredByMessageSchema,
+  planMessageSchema,
+  cameraRequestMessageSchema,
+  endRequestMessageSchema,
+]);
+export type ServerMessage = z.infer<typeof serverMessageSchema>;
+/** Everything the page sends the server on it, likewise. */
+export const clientMessageSchema = z.discriminatedUnion("type", [cameraStateMessageSchema, frameMessageSchema]);
 
 /** Page to server, after steps were moved through with no signal: where the person got to. */
 export const planProgressSchema = z.object({ current: z.number().int().min(0).max(11), done: z.boolean() });

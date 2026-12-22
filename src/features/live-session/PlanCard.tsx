@@ -1,10 +1,12 @@
+import { memo } from "react";
 import type { Plan } from "../../../contracts";
 
 /**
  * The step the person is on, large enough to read from arm's length. The buttons do
  * exactly what saying "back", "repeat" and "next" does, for when speaking is not possible.
+ * Memoised, because its parent re-renders with every microphone level reading.
  */
-export function PlanCard({ plan, onCommand }: { plan: Plan; onCommand: (say: "back" | "repeat" | "next") => void }) {
+export const PlanCard = memo(function PlanCard({ plan, onCommand }: { plan: Plan; onCommand: (say: "back" | "repeat" | "next") => void }) {
   const total = plan.steps.length;
   return (
     <section className="plan-card" aria-label={`Steps: ${plan.title}`}>
@@ -29,4 +31,4 @@ export function PlanCard({ plan, onCommand }: { plan: Plan; onCommand: (say: "ba
       </div>
     </section>
   );
-}
+});

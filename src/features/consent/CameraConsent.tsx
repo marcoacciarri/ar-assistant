@@ -1,19 +1,12 @@
-import { useConsent } from "./ConsentProvider";
+import { Alert, NOT_SAVED } from "../../shared/ui/Alert";
+import { useSetConsent } from "./queries";
 
 /**
  * The wording a person agrees to before the camera is ever used. If this text changes
  * in substance, bump CAMERA_AI_CONSENT_VERSION in contracts/ so everyone is asked again.
  */
 export function CameraConsent({ onDecline, onAgreed }: { onDecline: () => void; onAgreed: () => void }) {
-  const { setCameraAi, saving, saveError } = useConsent();
-  const agree = async () => {
-    try {
-      await setCameraAi(true);
-    } catch {
-      return; // saveError shows the message
-    }
-    onAgreed();
-  };
+  const save = useSetConsent();
   return (
     <section className="panel section" aria-labelledby="camera-consent-title">
       <h2 id="camera-consent-title">Before the assistant looks</h2>
@@ -35,16 +28,12 @@ export function CameraConsent({ onDecline, onAgreed }: { onDecline: () => void; 
         The AI can misread what it sees, especially small print. Check anything that matters yourself. You can
         withdraw this OK at any time on the Account screen.
       </p>
-      {saveError && (
-        <p className="message" role="alert">
-          Could not save your choice. Check your connection and try again.
-        </p>
-      )}
+      <Alert when={save.isError}>{NOT_SAVED}</Alert>
       <div className="call-controls">
         <button type="button" className="button secondary" onClick={onDecline}>
           Not now
         </button>
-        <button type="button" className="button" disabled={saving} onClick={() => void agree()}>
+        <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ kind: "camera-ai", agreed: true }, { onSuccess: onAgreed })}>
           I agree
         </button>
       </div>

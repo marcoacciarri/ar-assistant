@@ -6,8 +6,7 @@ import {
   CAMERA_AI_CONSENT_VERSION,
   MAX_TYPED_CHARS,
   VOICE_AI_CONSENT_VERSION,
-  cameraStateMessageSchema,
-  frameMessageSchema,
+  clientMessageSchema,
   type Plan,
 } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
@@ -144,14 +143,11 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     } catch {
       return;
     }
-    const camera = cameraStateMessageSchema.safeParse(data);
+    const parsed = clientMessageSchema.safeParse(data);
+    if (!parsed.success) return;
     // Kept on the connection, not in this object's memory, which is lost whenever it sleeps between messages.
-    if (camera.success) {
-      connection.setState({ cameraOn: camera.data.on });
-      return;
-    }
-    const frame = frameMessageSchema.safeParse(data);
-    if (frame.success) this.frameWaiters.get(`${connection.id}:${frame.data.id}`)?.(decodeJpeg(frame.data.jpeg));
+    if (parsed.data.type === "camera") connection.setState({ cameraOn: parsed.data.on });
+    else this.frameWaiters.get(`${connection.id}:${parsed.data.id}`)?.(decodeJpeg(parsed.data.jpeg));
   }
 
   /**

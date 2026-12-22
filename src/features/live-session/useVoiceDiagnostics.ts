@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { apiResponse } from "../../shared/lib/api";
 
 type Voice = {
   status: string;
@@ -18,8 +19,9 @@ const clip = (value: unknown) => (typeof value === "string" ? value : JSON.strin
  * Records what the voice session does on this device (never what is said) and sends
  * it to the server, so that "it does not work on my phone" can be diagnosed: which
  * browser, did the microphone start, is it picking up sound, what error appeared.
+ * Only used while the person has switched fault-finding on (Account screen).
  */
-export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boolean, camera: string) {
+function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boolean, camera: string) {
   const queue = useRef<DiagnosticEvent[]>([]);
   const peak = useRef(0);
   const record = useCallback((kind: string, detail: unknown = "") => {
@@ -28,11 +30,11 @@ export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boo
 
   // Send what has gathered every few seconds, and once more when the page goes away.
   useEffect(() => {
-    const url = `/api/work-sessions/${encodeURIComponent(sessionId)}/diagnostics`;
+    const path = `/work-sessions/${encodeURIComponent(sessionId)}/diagnostics`;
     const flush = (leaving = false) => {
       if (queue.current.length === 0) return;
       const body = JSON.stringify({ events: queue.current.splice(0, 50) });
-      void fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: leaving }).catch(() => {});
+      void apiResponse(path, { method: "POST", body, keepalive: leaving }).catch(() => {});
     };
     const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
     record("device", `${navigator.userAgent} | standalone=${standalone} | worklet=${"AudioWorkletNode" in window}`);
@@ -130,4 +132,10 @@ export function useVoiceDiagnostics(sessionId: string, voice: Voice, inCall: boo
     }, 2000);
     return () => clearInterval(timer);
   }, [record, inCall]);
+}
+
+/** Mounted only while fault-finding is switched on, so that otherwise none of the above runs at all. */
+export function VoiceDiagnostics({ sessionId, voice, inCall, camera }: { sessionId: string; voice: Voice; inCall: boolean; camera: string }) {
+  useVoiceDiagnostics(sessionId, voice, inCall, camera);
+  return null;
 }
