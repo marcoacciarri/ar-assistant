@@ -164,6 +164,12 @@ if (!deploy.database_id || !deploy.app_origin) {
         ? { id: "email-recovery", area: "deployment", status: "ok", message: `Sign-in by emailed code (for a lost passkey) is on, sent from ${deploy.email_from}.` }
         : { id: "email-recovery", area: "deployment", status: "warn", message: "Sign-in by emailed code is off, so a lost passkey means a lost account. Optional; needs a domain on Cloudflare DNS in the same account.", fix: "See \"Email recovery\" in AGENTS.md", who: "person" },
     );
+    add({
+      id: "daily-limits",
+      area: "deployment",
+      status: "ok",
+      message: `Each account may use ${deploy.daily_voice_minutes ?? "10"} minutes of talking and ${deploy.daily_answers ?? "50"} AI answers a day. To change: npm run cf:setup -- --daily-minutes=30 --daily-answers=150 ("none" = no limit)`,
+    });
     add(
       deploy.voice_model
         ? { id: "ai-model", area: "deployment", status: "ok", message: `Answers come from ${deploy.voice_model} for everyone.` }

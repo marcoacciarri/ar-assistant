@@ -23,6 +23,7 @@ export function useServerMessages(latestMessage: unknown, handlers: Handlers) {
     else if (message.type === "answered_by") current.current.answered_by(message);
     else if (message.type === "plan") current.current.plan(message);
     else if (message.type === "camera_request") current.current.camera_request(message);
-    else current.current.end_request(message);
+    else if (message.type === "end_request") current.current.end_request(message);
+    else current.current.limit_reached(message);
   }, [latestMessage]);
 }

@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { waitUntil } from "cloudflare:workers";
+import type { LimitVars } from "../limits";
 import { APP_NAME, buildAuthOptions } from "./options";
 
 export type AuthVars = {
@@ -19,7 +20,7 @@ export type AuthVars = {
   DATA_JURISDICTION?: string;
   /** Optional: force one model id for every tenant, e.g. while testing. */
   VOICE_MODEL?: string;
-};
+} & LimitVars;
 
 /** Accounts start with a made-up address under this never-deliverable domain. */
 export const PLACEHOLDER_EMAIL_DOMAIN = "@users.invalid";

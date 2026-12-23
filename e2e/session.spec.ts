@@ -67,3 +67,25 @@ test("a screen that fails keeps the tabs and offers a retry that works", async (
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Nothing here yet")).toBeVisible();
 });
+
+test("the daily limit says so, and commands keep working", async ({ page }) => {
+  await signUp(page);
+  await expect(page.getByText("0 of 10 minutes talking · 0 of 1 answers")).toBeVisible();
+  await page.getByLabel("What are you working on?").fill("Limit check");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "I agree" }).click();
+  await expect(page.getByRole("button", { name: "Start talking" })).toBeEnabled();
+  const type = async (text: string) => {
+    await page.getByLabel("Type a message instead of speaking").fill(text);
+    await page.getByRole("button", { name: "Send" }).click();
+  };
+  // The test server allows one answer a day (e2e/prepare.ts) and has no AI, so the first
+  // question is counted but fails; the second must be refused before any AI is asked.
+  await type("which screws do I need");
+  await type("and which drill bit");
+  await expect(page.getByRole("alert").filter({ hasText: "used today's answers" })).toBeVisible();
+  await type("camera off");
+  await expect(page.locator(".transcript .line.assistant").filter({ hasText: "Camera off." })).toHaveCount(1);
+  await page.getByRole("link", { name: "Assistant", exact: true }).click();
+  await expect(page.getByText("1 of 1 answers")).toBeVisible();
+});

@@ -10,6 +10,7 @@ import {
   type Plan,
 } from "../../contracts";
 import { TenantDb } from "../db/tenant-db";
+import { dailyLimits, type LimitVars } from "../limits";
 import { isStepCommand, parseVoiceCommand, speakStep, stepPlan, type VoiceCommand } from "../../contracts/voice-commands";
 import { PLANNER_PROMPT, planPrompt, systemPrompt, voiceModel } from "./model";
 
@@ -32,7 +33,7 @@ function ownerFromName(name: string): Owner {
   return { tenantId: match[1]!, userId: match[2]!, sessionId: match[3]! };
 }
 
-type VoiceEnv = Cloudflare.Env & { VOICE_MODEL?: string };
+type VoiceEnv = Cloudflare.Env & { VOICE_MODEL?: string } & LimitVars;
 
 /** What the planning call must return. jobKnown false means "nothing to plan": ask the person instead. */
 const plannedJobSchema = z.object({
@@ -50,6 +51,11 @@ const FRAME_PREFIX = '{"type":"frame"';
 
 /** How long a question waits for the page's picture before it is answered without one. */
 const FRAME_WAIT_MS = 1500;
+
+/** Once today's voice time is used up, how long the assistant gets to say so before the server ends the call itself. */
+const LIMIT_GOODBYE_MS = 9000;
+const VOICE_LIMIT_TEXT = "That is all of today's talking time for this account. Your steps still work, and you can type.";
+const ANSWERS_LIMIT_TEXT = "You have used all of today's answers for this account. Your steps still work. Ask me again tomorrow.";
 
 /** Base64 from the page → bytes, only if it really is a JPEG (starts FF D8 FF). */
 function decodeJpeg(base64: string | null): Uint8Array | null {
@@ -170,8 +176,79 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     });
   }
 
-  beforeCallStart(_connection: Connection) {
-    return this.allowed();
+  /** How often a running call's time is added to the day's total. A crash loses at most this much. */
+  meterEveryMs = 15_000;
+  /** Running calls, by connection id: since when the time has not been counted yet. */
+  private meters = new Map<string, { since: number; timer: ReturnType<typeof setInterval>; goodbye?: ReturnType<typeof setTimeout> }>();
+
+  private limitReached(connection: Connection, what: "voice" | "answers", goodbye = false) {
+    connection.send(JSON.stringify({ type: "limit_reached", what, goodbye }));
+  }
+
+  async beforeCallStart(connection: Connection) {
+    const limit = dailyLimits(this.env).voiceSeconds;
+    const [allowed, used] = await Promise.all([this.allowed(), this.tenantDb.usageToday()]);
+    if (!allowed) return false;
+    if (limit === null || used.voiceSeconds < limit) return true;
+    this.limitReached(connection, "voice");
+    return false;
+  }
+
+  onCallStart(connection: Connection) {
+    this.stopMeter(connection);
+    const timer = setInterval(() => this.ctx.waitUntil(this.chargeVoice(connection)), this.meterEveryMs);
+    this.meters.set(connection.id, { since: Date.now(), timer });
+  }
+
+  onCallEnd(connection: Connection) {
+    this.stopMeter(connection);
+  }
+
+  /** A connection that simply drops ends its call without onCallEnd. */
+  onClose(connection: Connection) {
+    this.stopMeter(connection);
+  }
+
+  private stopMeter(connection: Connection) {
+    const meter = this.meters.get(connection.id);
+    if (!meter) return;
+    clearInterval(meter.timer);
+    clearTimeout(meter.goodbye ?? null);
+    this.meters.delete(connection.id);
+    this.ctx.waitUntil(this.countVoice(meter));
+  }
+
+  /** Adds the time since the last count to today's total. If the database fails, the time stays owed for the next count. */
+  private async countVoice(meter: { since: number }): Promise<number> {
+    const { since } = meter;
+    const now = Date.now();
+    meter.since = now;
+    try {
+      return await this.tenantDb.addVoiceSeconds(Math.max(1, Math.round((now - since) / 1000)), now);
+    } catch (error) {
+      meter.since = since;
+      console.error(JSON.stringify({ event: "voice.meter_failed", message: String(error).slice(0, 200) }));
+      return 0;
+    }
+  }
+
+  /** Counts a running call's time and, once today's is used up, says so aloud and ends the call. */
+  private async chargeVoice(connection: Connection) {
+    const meter = this.meters.get(connection.id);
+    if (!meter) return;
+    const total = await this.countVoice(meter);
+    const limit = dailyLimits(this.env).voiceSeconds;
+    // The call may have ended, or its goodbye begun, while the total was being fetched.
+    if (limit === null || total < limit || meter.goodbye || this.meters.get(connection.id) !== meter) return;
+    console.log(JSON.stringify({ event: "voice.daily_limit" }));
+    // The page ends the call after the goodbye; this makes sure of it whatever the page does.
+    meter.goodbye = setTimeout(() => this.forceEndCall(connection), LIMIT_GOODBYE_MS);
+    try {
+      this.limitReached(connection, "voice", true);
+      await this.speak(connection, VOICE_LIMIT_TEXT);
+    } catch {
+      // The connection or the speech service is gone; the call still ends.
+    }
   }
 
   /** Logged so that "the assistant keeps cutting itself off" shows up in the logs. */
@@ -266,11 +343,11 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
     const [allowed, plan] = await Promise.all([this.allowed(), db.getPlan(sessionId)]);
     // Agreement withdrawn or session expired since this connection opened: nothing is stored or sent to the AI.
     if (!allowed) return "This session can no longer be used. Please start a new one.";
-    this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "user", transcript));
 
     // Spoken commands ("next", "camera on") are acted on directly: instant, and never misheard by a model.
     const command = parseVoiceCommand(transcript, plan);
     if (command && command.kind !== "make-plan") {
+      this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "user", transcript));
       const reply = await this.runCommand(command, plan, context.connection);
       console.log(JSON.stringify({ event: "voice.turn", model: "command", command: command.kind, totalMs: Date.now() - startedAt }));
       this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "assistant", reply));
@@ -279,11 +356,18 @@ export class SessionAgent extends VoiceAgent<VoiceEnv> {
 
     // Sight needs the camera on, the person's separate OK for it, and a picture arriving in time.
     const wantsPicture = (context.connection.state as { cameraOn?: boolean } | null)?.cameraOn === true;
-    const [settings, cameraConsent, picture] = await Promise.all([
+    const [claimed, settings, cameraConsent, picture] = await Promise.all([
+      db.claimAnswer(dailyLimits(this.env).answers),
       db.settings(),
       wantsPicture ? db.consentVersion("camera-ai") : null,
       wantsPicture ? this.takePicture(context.connection) : null,
     ]);
+    // Today's answers are used up: nothing goes to the AI, and nothing is stored.
+    if (!claimed) {
+      this.limitReached(context.connection, "answers");
+      return ANSWERS_LIMIT_TEXT;
+    }
+    this.ctx.waitUntil(db.addTranscriptEntry(sessionId, "user", transcript));
     const photo = cameraConsent === CAMERA_AI_CONSENT_VERSION ? picture : null;
     const pictureMs = Date.now() - startedAt;
     const modelProvider = settings?.modelProvider ?? "claude";

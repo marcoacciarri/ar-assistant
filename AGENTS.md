@@ -115,6 +115,7 @@ Options, all `npm run cf:setup -- <option>`:
 | `--close-signup` / `--open-signup` | Stop or allow new accounts. |
 | `--voice-model=<id>` | One AI model for everyone; `tenant` to undo. See below. |
 | `--privacy-contact="Name, address"` | Who runs this copy, for the in-app privacy notice. |
+| `--daily-minutes=<n>`, `--daily-answers=<n>` | What one account may use of the AI per day; `none` lifts it. Default 10 minutes of talking and 50 answers. |
 | `--email-from=login@example.com` | Turn on sign-in by emailed code. See [Email recovery](#email-recovery). |
 
 ### 3. First account, then finish
@@ -145,6 +146,9 @@ Say this plainly before they rely on voice; it is the most common surprise.
   "neurons" a day. Listening costs 700 a minute and spoken answers come on top, so
   that is **about ten minutes of conversation a day**, shared by everyone using the
   deployment. It resets at 00:00 UTC; the app says so when it runs out.
+- **Per-account limit**: separately, the app gives each account 10 minutes of talking
+  and 50 answers a day (UTC). On the paid plan, ask the person whether to raise it. It
+  does not cap the deployment as a whole: several accounts each get their own.
 - **Workers Paid plan**: lifts the daily limit and bills usage beyond it. Needed
   for real use.
 - **Which model answers**: by default the app asks for Claude through Cloudflare's AI

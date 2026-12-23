@@ -125,6 +125,12 @@ const cameraRequestMessageSchema = z.object({ type: z.literal("camera_request"),
 /** Server to page: the person asked by voice to end the session. */
 const endRequestMessageSchema = z.object({ type: z.literal("end_request") });
 
+/**
+ * Server to page: this account has used up today's voice time or AI answers.
+ * `goodbye` true: the call is still up while the assistant says so aloud, then ends.
+ */
+const limitReachedMessageSchema = z.object({ type: z.literal("limit_reached"), what: z.enum(["voice", "answers"]), goodbye: z.boolean() });
+
 /** Everything the server sends the page on the live connection, besides the voice library's own messages. */
 export const serverMessageSchema = z.discriminatedUnion("type", [
   frameRequestMessageSchema,
@@ -132,6 +138,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   planMessageSchema,
   cameraRequestMessageSchema,
   endRequestMessageSchema,
+  limitReachedMessageSchema,
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 /** Everything the page sends the server on it, likewise. */
@@ -154,3 +161,12 @@ export const clientErrorSchema = z.object({ where: z.string().max(40), message: 
 
 /** The longest typed question. Enforced on the page and again on the server. */
 export const MAX_TYPED_CHARS = 500;
+
+/** What an account has used today (UTC) and may use; a null limit means there is none. */
+export const usageSchema = z.object({
+  voiceSeconds: z.number().int(),
+  voiceSecondsLimit: z.number().int().nullable(),
+  answers: z.number().int(),
+  answersLimit: z.number().int().nullable(),
+});
+export type Usage = z.infer<typeof usageSchema>;

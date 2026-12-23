@@ -40,6 +40,8 @@ const STATUS_TEXT = {
 
 /** How long the goodbye is given to be heard before a spoken "end session" takes effect. */
 const GOODBYE_MS = 3000;
+/** The same, when the server says today's talking time is used up (a longer sentence). */
+const LIMIT_GOODBYE_MS = 7000;
 
 /**
  * The live conversation for one session: the voice connection, the camera, the step
@@ -109,7 +111,9 @@ export function Conversation({ sessionId }: { sessionId: string }) {
     if (connected) sendJSON({ type: "camera", on: cameraOn });
   }, [connected, cameraOn, sendJSON]);
 
+  const [limit, setLimit] = useState<"voice" | "answers" | null>(null);
   const start = async () => {
+    setLimit(null);
     // If the microphone was refused last time, the library still counts that call as
     // running and would ignore a new start: the screen said "listening" and heard nothing.
     endCall();
@@ -146,6 +150,18 @@ export function Conversation({ sessionId }: { sessionId: string }) {
     end_request: () => {
       clearTimeout(goodbye.current);
       goodbye.current = setTimeout(end, GOODBYE_MS);
+    },
+    // Today's allowance is used up. For talking time that ends the call, after it has been
+    // said aloud; without answers the call goes on, because spoken commands still work.
+    limit_reached: ({ what, goodbye: spoken }) => {
+      if (what === "answers") return setLimit(what);
+      const stop = () => {
+        end();
+        setLimit(what);
+      };
+      clearTimeout(goodbye.current);
+      if (spoken) goodbye.current = setTimeout(stop, LIMIT_GOODBYE_MS);
+      else stop();
     },
   });
 
@@ -212,7 +228,7 @@ export function Conversation({ sessionId }: { sessionId: string }) {
       />
 
       <Transcript sessionId={sessionId} live={voice.transcript} interim={voice.interimTranscript} finishedTurn={voice.turnMetrics} hint={hint} />
-      <SessionAlerts mic={mic} camera={camera.state} voiceError={voice.error} connected={connected} online={online} />
+      <SessionAlerts mic={mic} camera={camera.state} voiceError={voice.error} connected={connected} online={online} limit={limit} />
 
       {inCall && camera.state !== "on" && !askingCameraConsent && (
         <button type="button" className="button secondary" disabled={camera.state === "starting"} onClick={turnCameraOn}>

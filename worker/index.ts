@@ -18,10 +18,12 @@ import {
   type AppConfig,
   type ConsentState,
   type Me,
+  type Usage,
 } from "../contracts";
 import { createAuth, emailLoginEnabled } from "./auth";
 import { deleteLoginStatements, exportLoginData } from "./auth/account-data";
 import { purgeExpired } from "./db/retention";
+import { dailyLimits } from "./limits";
 import { requireIdentity, type AppEnv } from "./auth/identity";
 import { OPEN_MODEL } from "./voice/model";
 import { SessionAgent, sessionAgentName } from "./voice/session-agent";
@@ -84,6 +86,12 @@ app.get("/me", async (c) => {
   const tenant = await c.get("tenantDb").settings();
   if (!tenant) return c.json({ error: "unknown tenant" }, 403);
   return c.json({ ...identity, tenant } satisfies Me);
+});
+
+// What this account has used of the AI today, and may use. Enforced in the voice session, not here.
+app.get("/usage", async (c) => {
+  const limits = dailyLimits(c.env);
+  return c.json({ ...(await c.get("tenantDb").usageToday()), voiceSecondsLimit: limits.voiceSeconds, answersLimit: limits.answers } satisfies Usage);
 });
 
 app.get("/work-sessions", async (c) => c.json(await c.get("tenantDb").listWorkSessions()));

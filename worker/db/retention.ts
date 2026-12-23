@@ -1,4 +1,4 @@
-import { DAY_MS } from "./tenant-db";
+import { DAY_MS, utcDay } from "./tenant-db";
 
 /** How long "who did what" records are kept. They never hold conversation content. */
 export const AUDIT_LOG_DAYS = 365;
@@ -11,6 +11,7 @@ export const AUDIT_LOG_DAYS = 365;
  * - Work sessions past their keep-until date go, and with them (by cascade) their
  *   conversation text, step plan and technical voice events.
  * - Audit records older than a year go.
+ * - Daily usage counts of past days go.
  * - Expired logins and used-up sign-in codes go.
  * - Sign-in attempt counters (filed under the visitor's network address) untouched for a day go.
  *
@@ -26,6 +27,7 @@ export async function purgeExpired(db: D1Database, now = Date.now()) {
     db.prepare('DELETE FROM "session" WHERE "expiresAt" <= ?').bind(iso),
     db.prepare('DELETE FROM "verification" WHERE "expiresAt" <= ?').bind(iso),
     db.prepare('DELETE FROM "rateLimit" WHERE "lastRequest" <= ?').bind(now - DAY_MS),
+    db.prepare("DELETE FROM daily_usage WHERE day < ?").bind(utcDay(now)),
   ]);
   return {
     workSessions: (expired?.results[0] as { n: number } | undefined)?.n ?? 0,

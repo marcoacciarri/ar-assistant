@@ -59,7 +59,8 @@ own", are the same steps.
 - **Privacy by default**: text transcripts are kept 30 days unless you choose 7
   or 90 on the Account screen; audio and images are never stored.
 - **Limits per person**: each account is limited in how many requests it can
-  make a minute, so one account cannot run up the AI bill or fill the database.
+  make a minute, and in how much of the AI it can use a day (10 minutes of
+  talking and 50 answers unless you change it).
 
 ## Run it locally
 
@@ -120,6 +121,9 @@ Good to know:
 
 - Nothing about your account is committed. The database id and the app's address
   live in `deploy.local.json`, which git ignores. Keep that file.
+- How much of the AI one account may use a day: `npm run cf:setup -- --daily-minutes=30 --daily-answers=150`
+  (`none` for no limit). It counts per account, so with sign-up open somebody could
+  still make several accounts; close sign-up if that matters.
 - Say who runs your copy, for the in-app privacy notice: `npm run cf:setup -- --privacy-contact="Your name, you@example.com"`.
 - Later deploys: `npm run deploy`. After pulling new migrations: `npm run cf:setup`
   again (it is safe to repeat).

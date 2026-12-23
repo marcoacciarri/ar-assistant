@@ -1,14 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { aiStatusSchema } from "../../../contracts";
 import { api } from "../../shared/lib/api";
+import { nextUtcMidnight } from "../../shared/lib/utc-midnight";
 import { Alert } from "../../shared/ui/Alert";
-
-/** The next midnight UTC (when Cloudflare's daily allowance resets), as a local clock time. */
-function nextUtcMidnight() {
-  const now = new Date();
-  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(reset);
-}
 
 type Props = {
   mic: string;
@@ -16,15 +10,17 @@ type Props = {
   voiceError: string | null;
   connected: boolean;
   online: boolean;
+  /** Which of this account's daily limits has been reached, if any. */
+  limit: "voice" | "answers" | null;
 };
 
 /** Everything that can be wrong with a session, each said once and in plain words. */
-export function SessionAlerts({ mic, camera, voiceError, connected, online }: Props) {
+export function SessionAlerts({ mic, camera, voiceError, connected, online, limit }: Props) {
   // Only when something has gone wrong: ask the server whether the AI service itself is the reason.
   const aiStatus = useQuery({
     queryKey: ["ai-status", voiceError],
     queryFn: () => api("/ai-status", aiStatusSchema),
-    enabled: Boolean(voiceError),
+    enabled: Boolean(voiceError) && !limit,
     staleTime: 60_000,
     retry: false,
     meta: { persist: false },
@@ -36,7 +32,14 @@ export function SessionAlerts({ mic, camera, voiceError, connected, online }: Pr
       <Alert when={mic === "unsupported"}>This browser cannot use the microphone here.</Alert>
       <Alert when={camera === "denied"}>The camera is blocked for this site. Allow it in your browser's site settings, then try again.</Alert>
       <Alert when={camera === "unavailable"}>The camera could not be started on this device.</Alert>
-      <Alert when={Boolean(voiceError) && mic !== "denied" && online}>
+      <Alert when={limit === "voice"}>
+        {`You have used today's talking time for this account. You can still type, and your steps still work. It starts again at ${nextUtcMidnight()}.`}
+      </Alert>
+      <Alert when={limit === "answers"}>
+        {`You have used today's answers for this account. Your steps still work. It starts again at ${nextUtcMidnight()}.`}
+      </Alert>
+      {/* A refused call also reports an error; the limit above already says why. */}
+      <Alert when={Boolean(voiceError) && !limit && mic !== "denied" && online}>
         {aiStatus === "daily-limit"
           ? `The AI service has reached its free daily limit, so the assistant cannot listen or answer until it resets at ${nextUtcMidnight()}. Whoever runs this app can lift the limit by upgrading its Cloudflare plan.`
           : aiStatus === "unavailable"

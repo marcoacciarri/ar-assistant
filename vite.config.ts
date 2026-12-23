@@ -58,6 +58,8 @@ export default defineConfig(({ command }) => ({
           ...(deployLocal.data_jurisdiction ? { DATA_JURISDICTION: deployLocal.data_jurisdiction } : {}),
           ...(deployLocal.voice_model ? { VOICE_MODEL: deployLocal.voice_model } : {}),
           ...(deployLocal.privacy_contact ? { PRIVACY_CONTACT: deployLocal.privacy_contact } : {}),
+          ...(deployLocal.daily_voice_minutes ? { DAILY_VOICE_MINUTES: deployLocal.daily_voice_minutes } : {}),
+          ...(deployLocal.daily_answers ? { DAILY_ANSWERS: deployLocal.daily_answers } : {}),
         };
       },
     }),

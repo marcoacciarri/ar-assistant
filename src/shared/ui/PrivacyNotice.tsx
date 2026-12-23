@@ -19,7 +19,8 @@ export function PrivacyNotice({ contact, retentionDays }: { contact: string | nu
           Your voice during a session, turned into text as you speak, so the assistant can answer. One photo per
           question while you have the camera switched on. The text of each conversation and its steps, so you can
           come back to them. A passkey (and a recovery email address if you add one) so you can sign in. Technical
-          events from your device (such as "microphone started"), to fix faults. All of this rests on your consent
+          events from your device (such as "microphone started"), to fix faults. How long you talked and how many
+          questions you asked today, to share the AI fairly; that count is deleted the next night. All of this rests on your consent
           or on providing the service you asked for.
         </dd>
         <dt>What is never kept</dt>

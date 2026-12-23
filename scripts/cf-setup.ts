@@ -13,6 +13,9 @@
 //       turn on sign-in by emailed code for lost passkeys. The domain must first be
 //       enabled for sending in your account: npx wrangler email sending enable example.com
 //
+//   npm run cf:setup -- --daily-minutes=30 --daily-answers=150
+//       what one account may use of the AI per day (10 and 50 unless set; "none" = no limit)
+//
 // With several Cloudflare accounts, put CLOUDFLARE_ACCOUNT_ID=<id> in a .env file first.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -47,13 +50,18 @@ const buildAndDeploy = () => {
   return wrangler("deploy");
 };
 
-step("Checking your Cloudflare login");
-// Stop here with a plain instruction, rather than further down with an error that
-// does not say what to do.
+// Stop with a plain instruction, rather than further down with an error that does not
+// say what to do.
 function stop(message: string): never {
   console.error(`\n${message}`);
   process.exit(1);
 }
+for (const name of ["daily-minutes", "daily-answers"]) {
+  const value = option(name);
+  if (value !== undefined && !/^(?:none|[1-9]\d{0,5})$/.test(value)) stop(`--${name} must be a whole number from 1, or "none" for no limit.`);
+}
+
+step("Checking your Cloudflare login");
 type WhoAmI = { loggedIn?: boolean; accounts?: { id: string; name: string }[] };
 let who: WhoAmI = {};
 try {
@@ -105,6 +113,9 @@ if (option("voice-model")) settings.voice_model = option("voice-model") === "ten
 if (option("email-from")) settings.email_from = option("email-from");
 // Shown in the app's privacy notice: who runs this copy and how to reach them, e.g. "Jo Bloggs, jo@example.com".
 if (option("privacy-contact")) settings.privacy_contact = option("privacy-contact");
+// What one account may use of the AI per day. "none" lifts the limit.
+if (option("daily-minutes")) settings.daily_voice_minutes = option("daily-minutes");
+if (option("daily-answers")) settings.daily_answers = option("daily-answers");
 if (flag("close-signup")) settings.allow_signup = false;
 if (flag("open-signup")) settings.allow_signup = true;
 // On first setup sign-up is open, so that you can create your own account.
@@ -139,6 +150,7 @@ console.log(`
 Done. Your app: ${settings.app_origin}
 AI model: ${settings.voice_model ?? "per tenant (Claude first, needs AI Gateway credits)"}
 Sign-in by emailed code: ${settings.email_from ? `on, sent from ${settings.email_from}` : "off (passkeys only)"}
+Per account per day: ${settings.daily_voice_minutes ?? "10"} minutes of talking, ${settings.daily_answers ?? "50"} AI answers ("none" = no limit)
 New accounts: ${settings.allow_signup ? "OPEN. Create yours, then run: npm run cf:setup -- --close-signup" : "closed"}
 Note: passkeys are tied to this address. If you move the app to another address
 later, existing passkeys stop working.`);

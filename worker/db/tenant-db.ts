@@ -20,6 +20,9 @@ const toWorkSession = (r: WorkSessionRow): WorkSession => ({
   expiresAt: r.expires_at,
 });
 
+/** The UTC date, e.g. "2026-12-23": the day daily limits are counted in. */
+export const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
+
 export type TenantSettings = { name: string; modelProvider: string; retentionDays: number };
 
 /**
@@ -115,6 +118,45 @@ export class TenantDb {
     ]);
   }
 
+  /** What this person has used of the AI today. */
+  async usageToday(now = Date.now()): Promise<{ voiceSeconds: number; answers: number }> {
+    const row = await this.db
+      .prepare("SELECT voice_seconds, answers FROM daily_usage WHERE tenant_id = ? AND user_id = ? AND day = ?")
+      .bind(this.tenantId, this.userId, utcDay(now))
+      .first<{ voice_seconds: number; answers: number }>();
+    return { voiceSeconds: row?.voice_seconds ?? 0, answers: row?.answers ?? 0 };
+  }
+
+  /** Adds time with the microphone live, and returns today's total. */
+  async addVoiceSeconds(seconds: number, now = Date.now()): Promise<number> {
+    const row = await this.db
+      .prepare(
+        `INSERT INTO daily_usage (tenant_id, user_id, day, voice_seconds) VALUES (?, ?, ?, ?)
+         ON CONFLICT (tenant_id, user_id, day) DO UPDATE SET voice_seconds = voice_seconds + excluded.voice_seconds
+         RETURNING voice_seconds`,
+      )
+      .bind(this.tenantId, this.userId, utcDay(now), seconds)
+      .first<{ voice_seconds: number }>();
+    return row?.voice_seconds ?? seconds;
+  }
+
+  /**
+   * Counts one question to the AI, unless today's limit (null: none) is already used up:
+   * then nothing changes and the answer is false. Checked and counted in one statement,
+   * so questions asked at the same moment in two sessions cannot both take the last one.
+   */
+  async claimAnswer(limit: number | null, now = Date.now()): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        `INSERT INTO daily_usage (tenant_id, user_id, day, answers) VALUES (?1, ?2, ?3, 1)
+         ON CONFLICT (tenant_id, user_id, day) DO UPDATE SET answers = answers + 1 WHERE ?4 IS NULL OR answers < ?4
+         RETURNING answers`,
+      )
+      .bind(this.tenantId, this.userId, utcDay(now), limit)
+      .first();
+    return result !== null;
+  }
+
   /** Ids of every work session this person has, for deleting each one's live-conversation object. */
   async allWorkSessionIds(): Promise<string[]> {
     const { results } = await this.db
@@ -127,7 +169,7 @@ export class TenantDb {
   /** Everything this app holds about this person in this workspace, for "download my data". */
   async exportData() {
     const mine = [this.tenantId, this.userId] as const;
-    const [workspace, sessions, transcript, plans, consents, audit, diagnostics] = await this.db.batch([
+    const [workspace, sessions, transcript, plans, consents, audit, usage, diagnostics] = await this.db.batch([
       this.db.prepare("SELECT name, model_provider, retention_days, created_at FROM tenants WHERE id = ?").bind(this.tenantId),
       this.db
         .prepare("SELECT id, title, started_at, ended_at, expires_at FROM work_sessions WHERE tenant_id = ? AND user_id = ? ORDER BY started_at")
@@ -148,6 +190,7 @@ export class TenantDb {
         .bind(this.tenantId, ...mine),
       this.db.prepare("SELECT kind, version, granted_at, withdrawn_at FROM consents WHERE tenant_id = ? AND user_id = ? ORDER BY granted_at").bind(...mine),
       this.db.prepare("SELECT action, target, created_at FROM audit_log WHERE tenant_id = ? AND user_id = ? ORDER BY created_at").bind(...mine),
+      this.db.prepare("SELECT day, voice_seconds, answers FROM daily_usage WHERE tenant_id = ? AND user_id = ? ORDER BY day").bind(...mine),
       this.db
         .prepare(
           `SELECT d.session_id, d.at, d.kind, d.detail FROM voice_diagnostics d
@@ -172,6 +215,7 @@ export class TenantDb {
       })),
       consents: rows(consents),
       activityLog: rows(audit),
+      dailyUsage: rows(usage),
     };
   }
 
@@ -197,6 +241,7 @@ export class TenantDb {
     await this.db.batch([
       this.db.prepare("DELETE FROM work_sessions WHERE tenant_id = ? AND user_id = ?").bind(...mine),
       this.db.prepare("DELETE FROM consents WHERE tenant_id = ? AND user_id = ?").bind(...mine),
+      this.db.prepare("DELETE FROM daily_usage WHERE tenant_id = ? AND user_id = ?").bind(...mine),
       this.db.prepare("DELETE FROM memberships WHERE tenant_id = ? AND user_id = ?").bind(...mine),
       this.audit("account.delete", this.userId, now),
       ...alsoRun,

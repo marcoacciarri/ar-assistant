@@ -14,4 +14,7 @@ export type DeployLocal = {
   /** One model for everyone, e.g. @cf/meta/llama-4-scout-17b-16e-instruct. Unset: per tenant. */
   voice_model?: string;
   privacy_contact?: string;
+  /** What one account may use of the AI per day: a whole number, or "none". Unset: 10 minutes and 50 answers. */
+  daily_voice_minutes?: string;
+  daily_answers?: string;
 };
