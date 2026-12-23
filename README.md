@@ -20,6 +20,28 @@ Working, and still early. You talk to the assistant and it answers out loud, it 
 | 6 | Voice without signal: an optional on-device speech model (45 MB) for "next / back / repeat"; questions asked offline are saved and asked later | Done |
 | 7 | Your own manuals as knowledge, then AR glasses | Planned |
 
+## Install it with an AI assistant
+
+The quickest way to get your own copy running is to let an AI coding assistant do
+it. Clone this repository, open the folder in the assistant you use (Claude Code,
+Cursor, Codex, Copilot, Gemini CLI or similar), and say:
+
+> Set this app up for me on my Cloudflare account. Follow AGENTS.md.
+
+[AGENTS.md](AGENTS.md) tells it exactly what to run, what to check, and when to stop
+and ask you: logging in to Cloudflare, anything that costs money, creating your
+account in the app, and what to put in the privacy notice. You need a Cloudflare
+account (free is enough to try it) and Node 22.18 or newer.
+
+At any point, this says what is set up and what the next step is:
+
+```bash
+npm run doctor
+```
+
+Prefer to do it by hand? The two sections below, "Run it locally" and "Deploy your
+own", are the same steps.
+
 ## How it is built
 
 - **App**: React 19, Vite, TanStack Router and Query, in feature folders under `src/`.
@@ -45,9 +67,7 @@ Needs Node 22.18 or newer (the scripts are TypeScript run directly by Node).
 
 ```bash
 npm install
-cp .dev.vars.example .dev.vars   # then put a long random value in BETTER_AUTH_SECRET
-npm run types
-npm run db:migrate:local
+npm run setup:local   # local settings with a random secret, types, local database
 npm run dev
 ```
 
@@ -74,8 +94,8 @@ use the Chrome you already have with `PW_CHANNEL=chrome npm run test:e2e`.
 
 ## Deploy your own
 
-You need a Cloudflare account (the free plan is enough for Phase 1) and to be
-logged in with `npx wrangler login`. Then:
+You need a Cloudflare account (the free plan is enough to try it; see the note on
+voice below) and to be logged in with `npx wrangler login`. Then:
 
 ```bash
 npm run cf:setup
@@ -126,7 +146,8 @@ Good to know:
   ```
   Enabling sending adds mail records to the domain, including a strict DMARC
   policy; check that first if the domain already sends mail from elsewhere.
-- Several Cloudflare accounts: put `CLOUDFLARE_ACCOUNT_ID=<id>` in a `.env` file first.
+- Several Cloudflare accounts: put `CLOUDFLARE_ACCOUNT_ID=<id>` in a `.env` file first
+  (see `.env.example`; `npx wrangler whoami` lists the ids).
 - Without the cookie secret and the app address nobody can sign in. That is on purpose.
 
 ## License

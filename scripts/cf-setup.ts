@@ -48,7 +48,36 @@ const buildAndDeploy = () => {
 };
 
 step("Checking your Cloudflare login");
-wrangler("whoami");
+// Stop here with a plain instruction, rather than further down with an error that
+// does not say what to do.
+function stop(message: string): never {
+  console.error(`\n${message}`);
+  process.exit(1);
+}
+type WhoAmI = { loggedIn?: boolean; accounts?: { id: string; name: string }[] };
+let who: WhoAmI = {};
+try {
+  const out = execFileSync("npx", ["wrangler", "whoami", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  who = JSON.parse(out.slice(out.indexOf("{"))) as WhoAmI;
+} catch {
+  // Treated as not logged in, below.
+}
+if (!who.loggedIn) {
+  stop("Not logged in to Cloudflare (or it could not be reached).\nRun: npx wrangler login\nIt opens a browser, where the account's owner approves. Then run this again.");
+}
+const accounts = who.accounts ?? [];
+const envFile = existsSync(".env") ? readFileSync(".env", "utf8") : "";
+const chosenAccount = process.env.CLOUDFLARE_ACCOUNT_ID ?? envFile.match(/^CLOUDFLARE_ACCOUNT_ID=(.+)$/m)?.[1]?.trim();
+if (accounts.length > 1 && !chosenAccount) {
+  stop(
+    `This login can use ${accounts.length} Cloudflare accounts:\n${accounts.map((a) => `  ${a.id}  ${a.name}`).join("\n")}\n` +
+      "Choose one and put this line in a file named .env in this folder, then run this again:\n  CLOUDFLARE_ACCOUNT_ID=<the id>",
+  );
+}
+if (chosenAccount && !accounts.some((a) => a.id === chosenAccount)) {
+  stop("CLOUDFLARE_ACCOUNT_ID in .env is not one of the accounts this login can use. Check it with: npx wrangler whoami");
+}
+console.log(`Logged in. Account: ${accounts.find((a) => a.id === chosenAccount)?.name ?? accounts[0]?.name ?? "unknown"}`);
 
 if (!settings.database_id) {
   step(`Creating the database "${DB_NAME}"${flag("no-eu") ? "" : " (data kept in the EU)"}`);
